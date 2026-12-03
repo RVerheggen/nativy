@@ -1,0 +1,44 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Least-privilege permissions for Nativy's own window: its commands, build events, file pickers, the window theme and a few documentation links.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-set-theme",
+    "dialog:allow-open",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/tw93/Pake" },
+        { "url": "https://github.com/tw93/Pake/*" },
+        { "url": "https://www.npmjs.com/package/pake-cli" },
+        { "url": "https://nodejs.org/*" },
+        { "url": "https://rustup.rs/" },
+        { "url": "https://tauri.app/*" },
+        { "url": "https://v2.tauri.app/*" },
+        { "url": "https://developer.microsoft.com/*" }
+      ]
+    },
+    "allow-get-snapshot",
+    "allow-validate-app",
+    "allow-create-app",
+    "allow-update-app",
+    "allow-delete-app",
+    "allow-build-app",
+    "allow-cancel-build",
+    "allow-launch-app",
+    "allow-reveal-app",
+    "allow-reveal-path",
+    "allow-read-build-log",
+    "allow-update-settings",
+    "allow-check-environment",
+    "allow-clear-build-lock",
+    "allow-get-cache-size",
+    "allow-clear-build-cache",
+    "allow-app-data-paths",
+    "allow-reset-app-data",
+    "allow-read-icon-preview"
+  ]
+}

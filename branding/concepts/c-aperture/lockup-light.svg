@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 2 207 62" width="414" height="124" role="img" aria-label="nativy — Aperture lockup">
+  <title>nativy — Aperture lockup</title>
+  <defs>
+    <mask id="c-aperture-lockup-light-m0" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M13.38 0 L46 0 L46 42.4Z" fill="#000"/><path d="M18 21.6 L18 64 L50.62 64Z" fill="#000"/></mask>
+    <mask id="c-aperture-lockup-light-m1" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M13.38 0 L46 0 L46 42.4Z" fill="#000"/><path d="M18 21.6 L18 64 L50.62 64Z" fill="#000"/></mask>
+  </defs>
+  <g id="symbol">
+    <path d="M11 6H27A5 5 0 0 1 32 11V45A5 5 0 0 1 27 50H11A5 5 0 0 1 6 45V11A5 5 0 0 1 11 6Z" fill="#C2410C" mask="url(#c-aperture-lockup-light-m0)"/>
+    <path d="M37 14H53A5 5 0 0 1 58 19V53A5 5 0 0 1 53 58H37A5 5 0 0 1 32 53V19A5 5 0 0 1 37 14Z" fill="#F97316" mask="url(#c-aperture-lockup-light-m1)"/>
+  </g>
+  <g id="wordmark" transform="translate(72 5)">
+    <path fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M2.6 40V14M2.6 25.3A8.7 8.7 0 0 1 20 25.3V40"/>
+    <circle fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" cx="41.6" cy="27" r="10.4"/>
+    <path fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M52 14V40"/>
+    <path fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M63.3 7V40M57.4 16.6H69.2"/>
+    <path fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M77.6 14V40"/>
+    <circle fill="#292524" cx="77.6" cy="7.6" r="3.1"/>
+    <path fill="#292524" d="M84 14 L89.6 14 L96 32.5 L102.4 14 L108 14 L99 40 L93 40Z"/>
+    <path fill="#292524" d="M111 14 L116.6 14 L123 32.5 L129.4 14 L135 14 L120.5 56 L114.9 56 L120.2 40.6Z"/>
+  </g>
+</svg>

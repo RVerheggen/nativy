@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-build-log"
+description = "Enables the read_build_log command without any pre-configured scope."
+commands.allow = ["read_build_log"]
+
+[[permission]]
+identifier = "deny-read-build-log"
+description = "Denies the read_build_log command without any pre-configured scope."
+commands.deny = ["read_build_log"]

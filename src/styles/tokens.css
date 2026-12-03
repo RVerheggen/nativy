@@ -1,0 +1,182 @@
+/* Nativy design tokens (Design.md §4–7, §11). Every colour, size, radius and
+   duration in the UI comes from here; components only use semantic tokens.
+   Theme: <html data-theme="light|dark">, set from the system or the user's
+   override (see src/lib/theme.ts). */
+
+:root {
+  /* Palette: Ember & Graphite */
+  --ember: #f97316;
+  --ember-hover: #ea580c;
+  --ember-deep: #c2410c;
+  --ember-soft: #fff0e5;
+  --graphite: #292524;
+  --carbon: #171717;
+  --stone: #a8a29e;
+  --ivory: #fafaf9;
+  --white: #ffffff;
+  --grey-50: #fafafa;
+  --grey-100: #f5f5f5;
+  --grey-200: #e5e5e5;
+  --grey-300: #d4d4d4;
+  --grey-500: #737373;
+  --grey-700: #404040;
+  --grey-900: #171717;
+
+  /* Typography (Design.md §5) */
+  --font-sans: "Geist Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+  --leading-tight: 1.25;
+  --leading: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* Spacing (4 px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii (Design.md §6) */
+  --radius-xs: 5px; /* badges */
+  --radius-sm: 7px; /* small controls */
+  --radius-md: 8px; /* buttons, inputs */
+  --radius-lg: 11px; /* cards */
+  --radius-xl: 14px; /* dialogs, panels */
+  --radius-icon: 10px; /* app icons */
+
+  /* Control heights (Design.md §10) */
+  --control-sm: 30px;
+  --control-md: 36px;
+  --control-lg: 44px;
+
+  /* Motion (Design.md §11) */
+  --dur-hover: 120ms;
+  --dur-press: 100ms;
+  --dur-dropdown: 140ms;
+  --dur-dialog: 180ms;
+  --dur-page: 200ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  --sidebar-width: 216px;
+  --content-max: 960px;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --color-background: var(--ivory);
+  --color-sidebar: #f4f4f3;
+  --color-surface: var(--white);
+  --color-surface-2: var(--grey-100);
+  --color-surface-hover: #f2f2f1;
+  --color-surface-active: #ebebea;
+  --color-foreground: var(--grey-900);
+  --color-foreground-strong: #0c0c0c;
+  --color-muted: var(--grey-500);
+  --color-subtle: #8f8f8f;
+  --color-disabled: var(--grey-300);
+  --color-border: var(--grey-200);
+  --color-border-subtle: #f0f0f0;
+  --color-border-strong: var(--grey-300);
+  --color-primary: var(--ember);
+  --color-primary-hover: var(--ember-hover);
+  --color-primary-active: var(--ember-deep);
+  /* Carbon on Ember is 6.4:1; white would be 2.8:1. */
+  --color-primary-foreground: var(--carbon);
+  --color-primary-soft: var(--ember-soft);
+  --color-primary-soft-foreground: var(--ember-deep);
+  --color-focus-ring: var(--ember-hover);
+  --color-input: var(--white);
+  --color-overlay: rgb(23 23 23 / 0.32);
+  --color-code: #f5f5f4;
+
+  --color-success: #15803d;
+  --color-success-soft: #ecfdf3;
+  --color-warning: #b45309;
+  --color-warning-soft: #fff7e6;
+  --color-danger: #dc2626;
+  --color-danger-hover: #b91c1c;
+  /* Filled destructive buttons: white text stays ≥ 4.5:1 in both themes. */
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #b91c1c;
+  --color-danger-soft: #fef2f2;
+  --color-info: #2563eb;
+  --color-info-soft: #eff6ff;
+
+  --shadow-popover: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.08);
+  --shadow-dialog: 0 1px 3px rgb(0 0 0 / 0.06), 0 20px 48px rgb(0 0 0 / 0.14);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-background: #171717;
+  --color-sidebar: #1b1b1b;
+  --color-surface: #202020;
+  --color-surface-2: #262626;
+  --color-surface-hover: #2a2a2a;
+  --color-surface-active: #313131;
+  --color-foreground: var(--ivory);
+  --color-foreground-strong: #ffffff;
+  --color-muted: #a3a3a3;
+  --color-subtle: #8a8a8a;
+  --color-disabled: #4a4a4a;
+  --color-border: #303030;
+  --color-border-subtle: #262626;
+  --color-border-strong: #3d3d3d;
+  --color-primary: var(--ember);
+  --color-primary-hover: #fb8a3c;
+  --color-primary-active: var(--ember-hover);
+  --color-primary-foreground: var(--carbon);
+  --color-primary-soft: rgb(249 115 22 / 0.14);
+  --color-primary-soft-foreground: #fdba74;
+  --color-focus-ring: var(--ember);
+  --color-input: #1c1c1c;
+  --color-overlay: rgb(0 0 0 / 0.55);
+  --color-code: #1b1b1b;
+
+  --color-success: #4ade80;
+  --color-success-soft: rgb(34 197 94 / 0.12);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgb(217 119 6 / 0.14);
+  --color-danger: #f87171;
+  --color-danger-hover: #fca5a5;
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #b91c1c;
+  --color-danger-soft: rgb(220 38 38 / 0.1);
+  --color-info: #60a5fa;
+  --color-info-soft: rgb(59 130 246 / 0.14);
+
+  --shadow-popover: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.4);
+  --shadow-dialog: 0 1px 3px rgb(0 0 0 / 0.3), 0 20px 48px rgb(0 0 0 / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-hover: 0ms;
+    --dur-press: 0ms;
+    --dur-dropdown: 0ms;
+    --dur-dialog: 0ms;
+    --dur-page: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

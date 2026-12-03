@@ -1,0 +1,118 @@
+import { useMemo, useState, type RefObject } from "react";
+import { LayoutGrid, List, Plus, Search } from "lucide-react";
+import { ApplicationGrid, EmptyState, ShortcutHint, type AppActions } from "../components/app";
+import { Button, IconButton, Input } from "../components/controls";
+import { useStore } from "../lib/store";
+import { modKey } from "../lib/format";
+import type { AppEntry } from "../lib/types";
+import { RemoveAppDialog } from "./RemoveAppDialog";
+
+const LAYOUT_KEY = "nativy.layout";
+
+export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInputElement | null> }) {
+  const { snapshot, navigate, openEditor, buildApp, launchApp, revealApp, backend } = useStore();
+  const [query, setQuery] = useState("");
+  const [layout, setLayout] = useState<"list" | "grid">(() => (localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "list"));
+  const [removing, setRemoving] = useState<AppEntry | null>(null);
+  const apps = snapshot.apps;
+  const mod = modKey(snapshot.platform.os);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const sorted = [...apps].sort((a, b) => a.name.localeCompare(b.name));
+    if (!q) return sorted;
+    return sorted.filter((a) => a.name.toLowerCase().includes(q) || a.url.toLowerCase().includes(q));
+  }, [apps, query]);
+
+  const actions: AppActions = {
+    open: (id) => navigate({ name: "app", id }),
+    launch: (id) => void launchApp(id).catch(() => {}),
+    build: (id) => {
+      navigate({ name: "app", id });
+      void buildApp(id).catch(() => {});
+    },
+    edit: (id) => openEditor({ mode: "edit", id }),
+    reveal: (id) => void revealApp(id).catch(() => {}),
+    remove: (id) => setRemoving(apps.find((a) => a.id === id) ?? null),
+  };
+
+  const setLayoutPersist = (l: "list" | "grid") => {
+    setLayout(l);
+    localStorage.setItem(LAYOUT_KEY, l);
+  };
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div className="page-header__titles">
+          <h1>Applications</h1>
+          <p className="page-header__subtitle">
+            {apps.length === 0
+              ? "Websites you turn into desktop apps appear here."
+              : `${apps.length} ${apps.length === 1 ? "application" : "applications"}`}
+          </p>
+        </div>
+        {apps.length > 0 && (
+          <div className="page-header__actions">
+            <Button variant="primary" icon={<Plus size={16} />} onClick={() => openEditor({ mode: "create" })}>
+              New application
+            </Button>
+          </div>
+        )}
+      </header>
+
+      {apps.length === 0 ? (
+        <EmptyState
+          title="Your desktop starts here."
+          actions={
+            <Button variant="primary" icon={<Plus size={16} />} onClick={() => openEditor({ mode: "create" })}>
+              Create application
+            </Button>
+          }
+        >
+          Create your first application by entering a website URL.
+        </EmptyState>
+      ) : (
+        <>
+          <div className="toolbar">
+            <div className="input-group toolbar__search">
+              <Search size={15} className="input-group__icon" aria-hidden />
+              <Input
+                ref={searchRef}
+                type="search"
+                placeholder="Search applications"
+                aria-label="Search applications"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+              />
+            </div>
+            <span className="small subtle" aria-hidden style={{ marginRight: "auto" }}>
+              <ShortcutHint keys={[mod, "F"]} />
+            </span>
+            <IconButton label="List view" aria-pressed={layout === "list"} onClick={() => setLayoutPersist("list")}>
+              <List size={16} />
+            </IconButton>
+            <IconButton label="Grid view" aria-pressed={layout === "grid"} onClick={() => setLayoutPersist("grid")}>
+              <LayoutGrid size={16} />
+            </IconButton>
+          </div>
+          {filtered.length === 0 ? (
+            <EmptyState title="No matches" mark={false} compact>
+              No application matches “{query}”.
+            </EmptyState>
+          ) : (
+            <ApplicationGrid
+              apps={filtered}
+              layout={layout}
+              iconSrc={(a) => (a.icon ? backend.iconUrl(a.icon) || null : null)}
+              actions={actions}
+              busy={snapshot.building !== null}
+            />
+          )}
+        </>
+      )}
+      <RemoveAppDialog app={removing} onClose={() => setRemoving(null)} />
+    </div>
+  );
+}

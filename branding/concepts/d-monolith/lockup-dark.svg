@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 2 207 62" width="414" height="124" role="img" aria-label="nativy — Monolith lockup">
+  <title>nativy — Monolith lockup</title>
+  <defs>
+    
+  </defs>
+  <g id="symbol">
+    <path d="M6 58 L6 6 L29 6 L44 46 L46 46 L46 6 L58 6 L58 58 L35 58 L20 18 L18 18 L18 58ZM9.5 43 L14.5 43 L14.5 52 L9.5 52ZM49.5 12 L54.5 12 L54.5 21 L49.5 21Z" fill="#F97316" fill-rule="evenodd"/>
+  </g>
+  <g id="wordmark" transform="translate(72 5)">
+    <path fill="none" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M2.6 40V14M2.6 25.3A8.7 8.7 0 0 1 20 25.3V40"/>
+    <circle fill="none" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" cx="41.6" cy="27" r="10.4"/>
+    <path fill="none" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M52 14V40"/>
+    <path fill="none" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M63.3 7V40M57.4 16.6H69.2"/>
+    <path fill="none" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M77.6 14V40"/>
+    <circle fill="#FFFFFF" cx="77.6" cy="7.6" r="3.1"/>
+    <path fill="#FFFFFF" d="M84 14 L89.6 14 L96 32.5 L102.4 14 L108 14 L99 40 L93 40Z"/>
+    <path fill="#FFFFFF" d="M111 14 L116.6 14 L123 32.5 L129.4 14 L135 14 L120.5 56 L114.9 56 L120.2 40.6Z"/>
+  </g>
+</svg>

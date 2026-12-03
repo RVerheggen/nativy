@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Nativy symbol — Aperture">
+  <title>Nativy symbol — Aperture</title>
+  <defs>
+    <mask id="c-aperture-color-m0" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M13.38 0 L46 0 L46 42.4Z" fill="#000"/><path d="M18 21.6 L18 64 L50.62 64Z" fill="#000"/></mask>
+    <mask id="c-aperture-color-m1" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M13.38 0 L46 0 L46 42.4Z" fill="#000"/><path d="M18 21.6 L18 64 L50.62 64Z" fill="#000"/></mask>
+  </defs>
+  <g>
+    <path d="M11 6H27A5 5 0 0 1 32 11V45A5 5 0 0 1 27 50H11A5 5 0 0 1 6 45V11A5 5 0 0 1 11 6Z" fill="#C2410C" mask="url(#c-aperture-color-m0)"/>
+    <path d="M37 14H53A5 5 0 0 1 58 19V53A5 5 0 0 1 53 58H37A5 5 0 0 1 32 53V19A5 5 0 0 1 37 14Z" fill="#F97316" mask="url(#c-aperture-color-m1)"/>
+  </g>
+</svg>

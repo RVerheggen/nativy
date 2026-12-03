@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="627" viewBox="0 0 1000 627">
+  <title>Nativy folded-window N symbol</title>
+  <desc>Geometric folded N symbol in warm amber and orange on a deep navy background.</desc>
+  <rect width="1000" height="627" fill="#0A2739"/>
+  <!-- Rear folded planes -->
+  <path d="M363 328 L457 400 L457 433 L363 490 Z" fill="#EF8422"/>
+  <path d="M541 276 L634 218 L634 380 L541 300 Z" fill="#EF8422"/>
+  <!-- Continuous diagonal N ribbon -->
+  <path d="M363 218 L634 380 L634 490 L363 328 Z" fill="#F3A41D"/>
+</svg>

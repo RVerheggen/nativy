@@ -1,0 +1,382 @@
+// In-browser stand-in for the Rust backend, so the UI runs in plain Vite
+// (`npm run dev`). State lives in localStorage; builds are simulated.
+// Add `?empty` to the URL to start with an empty library, `?reset` to clear.
+
+import type { Backend, Unlisten } from "./backend";
+import type {
+  AppEntry,
+  AppInput,
+  BackendError,
+  BuildFinishedEvent,
+  BuildLogEvent,
+  EnvReport,
+  OS,
+  Settings,
+  Snapshot,
+} from "./types";
+import { DEFAULT_OPTIONS } from "./types";
+import { checkInput, normalizeWebUrl } from "./validation";
+
+const KEY = "nativy.mock.v1";
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function detectOs(): OS {
+  const p = navigator.userAgent.toLowerCase();
+  if (p.includes("mac")) return "macos";
+  if (p.includes("linux")) return "linux";
+  return "windows";
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  theme: "system",
+  outputDir: null,
+  cliSource: "auto",
+  cliCustomPath: "",
+  notifyOnComplete: true,
+  useCnMirror: false,
+};
+
+function demoApps(os: OS): AppEntry[] {
+  const now = Date.now();
+  const ext = os === "windows" ? "msi" : os === "macos" ? "dmg" : "deb";
+  const base = (name: string, url: string, i: number): AppEntry => ({
+    id: `demo${i}0000000000000`.slice(0, 16),
+    identifier: `app.nativy.a${(0xabc000 + i).toString(16)}`,
+    name,
+    source: "web",
+    url,
+    icon: null,
+    options: { ...DEFAULT_OPTIONS },
+    customCss: "",
+    customJs: "",
+    status: "draft",
+    lastBuild: null,
+    artifacts: [],
+    outputDir: null,
+    createdAt: now - i * 86_400_000,
+    updatedAt: now - i * 86_400_000,
+  });
+  const ready = (a: AppEntry): AppEntry => ({
+    ...a,
+    status: "ready",
+    outputDir: `~/Documents/Nativy/${a.name.toLowerCase()}-${a.id.slice(0, 6)}/build-${now}`,
+    artifacts: [
+      { path: `${a.name}.${ext}`, sizeBytes: 3_900_000, format: ext },
+      { path: os === "windows" ? `${a.name}.exe` : `${a.name}-binary`, sizeBytes: 9_200_000, format: "binary" },
+    ],
+    lastBuild: { startedAt: now - 3_600_000, finishedAt: now - 3_480_000, ok: true, cancelled: false, exitCode: 0, warnings: [], error: null, command: "npx --yes pake-cli@3.21.0 --config … --json" },
+  });
+  return [
+    ready(base("Tasks", "https://tasks.example.com/", 1)),
+    { ...ready(base("Whiteboard", "https://board.example.net/", 2)), status: "outdated" },
+    {
+      ...base("Notes", "https://notes.example.com/", 3),
+      status: "failed",
+      lastBuild: {
+        startedAt: now - 7_200_000, finishedAt: now - 7_150_000, ok: false, cancelled: false, exitCode: 4, warnings: [],
+        error: { code: "ENV_MISSING", message: "Rust was not found.", hint: "Run the environment check in Settings." },
+        command: "npx --yes pake-cli@3.21.0 --config … --json",
+      },
+    },
+    base("Calendar", "https://calendar.example.com/", 4),
+  ];
+}
+
+interface MockState {
+  apps: AppEntry[];
+  settings: Settings;
+  logs: Record<string, string>;
+}
+
+export function createMockBackend(): Backend {
+  const os = detectOs();
+  const params = new URLSearchParams(location.search);
+  if (params.has("reset") || params.has("empty")) localStorage.removeItem(KEY);
+  let state: MockState = (() => {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) return JSON.parse(raw) as MockState;
+    } catch {
+      /* fall through */
+    }
+    return { apps: params.has("empty") ? [] : demoApps(os), settings: DEFAULT_SETTINGS, logs: {} };
+  })();
+  const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+  save();
+
+  const logListeners = new Set<(e: BuildLogEvent) => void>();
+  const doneListeners = new Set<(e: BuildFinishedEvent) => void>();
+  let building: { appId: string; startedAt: number; cancelled: boolean } | null = null;
+
+  const fail = (code: string, message: string, extra: Partial<BackendError> = {}): never => {
+    throw { code, message, ...extra } satisfies BackendError;
+  };
+  const find = (id: string) => state.apps.find((a) => a.id === id) ?? fail("NOT_FOUND", `No application with id "${id}" exists.`);
+  const patch = (id: string, f: (a: AppEntry) => AppEntry) => {
+    state = { ...state, apps: state.apps.map((a) => (a.id === id ? f(a) : a)) };
+    save();
+    return find(id);
+  };
+  const validate = (input: AppInput, id: string | null) => {
+    const issues = checkInput(input, os, state.apps, id);
+    const first = issues.find((i) => i.severity === "error");
+    if (first) fail("INVALID_INPUT", first.message, { issues });
+  };
+  const normUrl = (input: AppInput) => {
+    if (input.source !== "web") return input.url.trim();
+    const r = normalizeWebUrl(input.url);
+    return "url" in r ? r.url : input.url;
+  };
+
+  async function simulateBuild(app: AppEntry) {
+    const lines = [
+      `Nativy build log for ${app.name}`,
+      `Command: npx --yes pake-cli@3.21.0 --config "<work>/${app.id}/pake.config.json" --json`,
+      "",
+      app.icon ? "✼ Using the icon you provided." : "✼ Using the icon Nativy provided.",
+      "✼ Installing package dependencies...",
+      "   Compiling proc-macro2 v1.0.95",
+      "   Compiling serde v1.0.219",
+      "   Compiling tauri v2.8.4",
+      "   Compiling pake v3.21.0",
+      "    Finished `release` profile [optimized] target(s) in 1m 12s",
+      `       Built application at: target/release/pake-${app.name.toLowerCase()}`,
+      os === "windows" ? "        Info Target: x64" : "        Info Bundling",
+      `✔ Build success!`,
+    ];
+    const fails = app.url.includes("fail");
+    let log = "";
+    for (const [i, line] of lines.entries()) {
+      await delay(i < 3 ? 60 : 380);
+      if (!building || building.cancelled) break;
+      if (fails && i === 8) {
+        const err = "error: linking with `link.exe` failed: exit code: 1181";
+        log += `${err}\n`;
+        logListeners.forEach((l) => l({ appId: app.id, line: err }));
+        break;
+      }
+      log += `${line}\n`;
+      logListeners.forEach((l) => l({ appId: app.id, line }));
+    }
+    const cancelled = building?.cancelled ?? false;
+    const ok = !cancelled && !fails;
+    const ext = os === "windows" ? "msi" : os === "macos" ? "dmg" : "deb";
+    const prev = app.status;
+    const startedAt = building?.startedAt ?? Date.now();
+    building = null;
+    log += cancelled ? "\n[nativy] Build cancelled.\n" : ok ? "\n[nativy] Build finished.\n" : "\n[nativy] Build failed: The build failed. (BUILD_FAILED)\n";
+    state.logs[app.id] = log;
+    const updated = patch(app.id, (a) => ({
+      ...a,
+      status: ok ? "ready" : cancelled ? (prev === "building" ? "draft" : prev) : "failed",
+      artifacts: ok
+        ? [
+            { path: `${a.name}.${ext}`, sizeBytes: 3_900_000, format: ext },
+            { path: os === "windows" ? `${a.name}.exe` : `${a.name}-binary`, sizeBytes: 9_200_000, format: "binary" },
+          ]
+        : a.artifacts,
+      outputDir: ok ? `~/Documents/Nativy/${a.id.slice(0, 6)}/build-${startedAt}` : a.outputDir,
+      lastBuild: {
+        startedAt,
+        finishedAt: Date.now(),
+        ok,
+        cancelled,
+        exitCode: cancelled ? null : ok ? 0 : 3,
+        warnings: [],
+        error: ok || cancelled ? null : { code: "BUILD_FAILED", message: "The build failed.", hint: "See the build log for the compiler output." },
+        command: "npx --yes pake-cli@3.21.0 --config … --json",
+      },
+    }));
+    doneListeners.forEach((l) => l({ app: updated, ok, cancelled }));
+  }
+
+  const backend: Backend = {
+    kind: "mock",
+    async getSnapshot(): Promise<Snapshot> {
+      await delay(80);
+      return {
+        apps: state.apps,
+        settings: state.settings,
+        platform: { os, arch: "x86_64" },
+        defaultOutputDir: os === "windows" ? "C:\\Users\\you\\Documents\\Nativy" : "~/Documents/Nativy",
+        cacheDir: os === "windows" ? "C:\\Users\\you\\AppData\\Local\\app.nativy.desktop\\cargo-target" : "~/.cache/app.nativy.desktop/cargo-target",
+        dataDir: os === "windows" ? "C:\\Users\\you\\AppData\\Roaming\\app.nativy.desktop" : "~/.local/share/app.nativy.desktop",
+        version: "0.1.0 (browser preview)",
+        pakeVersion: "3.21.0",
+        building: building ? { appId: building.appId, startedAt: building.startedAt } : null,
+      };
+    },
+    async validateApp(input, id) {
+      return checkInput(input, os, state.apps, id);
+    },
+    async createApp(input) {
+      validate(input, null);
+      const id = Math.random().toString(16).slice(2, 10) + Date.now().toString(16).slice(-8);
+      const now = Date.now();
+      const app: AppEntry = {
+        id,
+        identifier: `app.nativy.a${Math.random().toString(16).slice(2, 14)}`,
+        name: input.name.trim(),
+        source: input.source,
+        url: normUrl(input),
+        icon: input.icon,
+        options: input.options,
+        customCss: input.customCss,
+        customJs: input.customJs,
+        status: "draft",
+        lastBuild: null,
+        artifacts: [],
+        outputDir: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      state = { ...state, apps: [...state.apps, app] };
+      save();
+      return app;
+    },
+    async updateApp(id, input) {
+      if (building?.appId === id) fail("BUSY", "This app is building. Wait for the build or cancel it first.");
+      validate(input, id);
+      return patch(id, (a) => ({
+        ...a,
+        name: input.name.trim(),
+        source: input.source,
+        url: normUrl(input),
+        icon: input.icon,
+        options: input.options,
+        customCss: input.customCss,
+        customJs: input.customJs,
+        updatedAt: Date.now(),
+        status: a.status === "ready" ? "outdated" : a.status,
+      }));
+    },
+    async deleteApp(id) {
+      if (building?.appId === id) fail("BUSY", "This app is building. Cancel the build first.");
+      state = { ...state, apps: state.apps.filter((a) => a.id !== id) };
+      save();
+    },
+    async buildApp(id) {
+      if (building) fail("BUSY", "Another build is running.", { hint: "Wait for it to finish, or cancel it." });
+      const app = find(id);
+      validate({ ...app }, id);
+      building = { appId: id, startedAt: Date.now(), cancelled: false };
+      const updated = patch(id, (a) => ({ ...a, status: "building" }));
+      void simulateBuild({ ...app, status: app.status });
+      return updated;
+    },
+    async cancelBuild() {
+      if (!building) fail("NOT_RUNNING", "No build is running.");
+      building!.cancelled = true;
+    },
+    async launchApp(id) {
+      const app = find(id);
+      if (!app.artifacts.length) fail("NOT_BUILT", `${app.name} has no build to launch.`, { hint: "Build the app first." });
+    },
+    async revealApp(id) {
+      if (!find(id).outputDir) fail("NOT_BUILT", "There is no build output to show yet.");
+    },
+    async revealPath() {},
+    async readBuildLog(id) {
+      return state.logs[id] ?? "";
+    },
+    async updateSettings(settings) {
+      state = { ...state, settings };
+      save();
+      return settings;
+    },
+    async checkEnvironment(): Promise<EnvReport> {
+      await delay(500);
+      const platform =
+        os === "windows"
+          ? [
+              { id: "msvc", label: "MSVC C++ build tools", status: "ok" as const, detail: "Visual Studio C++ tools found.", hint: null, fix: null },
+              { id: "webview2", label: "WebView2 runtime", status: "ok" as const, detail: "131.0.2903.70", hint: null, fix: null },
+            ]
+          : os === "macos"
+            ? [{ id: "xcode", label: "Xcode command line tools", status: "ok" as const, detail: "/Library/Developer/CommandLineTools", hint: null, fix: null }]
+            : [{ id: "webkit", label: "WebKitGTK 4.1 development files", status: "ok" as const, detail: "webkit2gtk-4.1 found.", hint: null, fix: null }];
+      return {
+        ready: true,
+        cli: "npx --yes pake-cli@3.21.0",
+        checks: [
+          { id: "node", label: "Node.js 22.12 or newer", status: "ok", detail: "v22.19.0", hint: null, fix: null },
+          { id: "cargo", label: "Rust and cargo", status: "ok", detail: "cargo 1.95.0", hint: null, fix: null },
+          ...platform,
+          { id: "pake", label: "pake-cli 3.21.0", status: "ok", detail: "Runs through npx --yes pake-cli@3.21.0; the first build downloads it.", hint: null, fix: null },
+          { id: "lock", label: "Build cache lock", status: "ok", detail: "No lock held.", hint: null, fix: null },
+        ],
+      };
+    },
+    async clearBuildLock() {},
+    async getCacheSize() {
+      await delay(200);
+      return 1_840_000_000;
+    },
+    async clearBuildCache() {
+      await delay(300);
+    },
+    async appDataPaths(id) {
+      const app = find(id);
+      return os === "windows"
+        ? [`C:\\Users\\you\\AppData\\Roaming\\${app.identifier}`, `C:\\Users\\you\\AppData\\Roaming\\${app.name}\\EBWebView`]
+        : [`~/.config/${app.identifier}`, `~/.local/share/${app.identifier}`];
+    },
+    async resetAppData(id) {
+      return backend.appDataPaths(id);
+    },
+    async readIconPreview(path) {
+      return path;
+    },
+    iconUrl: (path) => (path.startsWith("data:") ? path : ""),
+    pickFile(filters) {
+      return pickViaInput(filters.flatMap((f) => f.extensions), false).then((r) => r[0] ?? null);
+    },
+    pickFiles(filters) {
+      return pickViaInput(filters.flatMap((f) => f.extensions), true);
+    },
+    async pickFolder() {
+      return window.prompt("Folder path (browser preview)") || null;
+    },
+    async openUrl(url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+    },
+    async setWindowTheme() {},
+    async onBuildLog(cb): Promise<Unlisten> {
+      logListeners.add(cb);
+      return () => logListeners.delete(cb);
+    },
+    async onBuildFinished(cb): Promise<Unlisten> {
+      doneListeners.add(cb);
+      return () => doneListeners.delete(cb);
+    },
+  };
+  return backend;
+}
+
+/** Browser file picker. Images come back as data URLs (they stand in for
+ *  paths in the preview); other files as their names. */
+function pickViaInput(extensions: string[], multiple: boolean): Promise<string[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = multiple;
+    input.accept = extensions.map((e) => `.${e}`).join(",");
+    input.onchange = async () => {
+      const files = Array.from(input.files ?? []);
+      const out = await Promise.all(
+        files.map(
+          (f) =>
+            new Promise<string>((res) => {
+              if (!f.type.startsWith("image/")) return res(`/browser-preview/${f.name}`);
+              const reader = new FileReader();
+              reader.onload = () => res(String(reader.result));
+              reader.readAsDataURL(f);
+            }),
+        ),
+      );
+      resolve(out);
+    };
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
+}

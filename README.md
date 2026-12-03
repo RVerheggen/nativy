@@ -1,0 +1,95 @@
+# Nativy
+
+**From web to native.** Nativy is a small desktop app that turns websites, and local HTML, into standalone desktop applications for Windows, macOS and Linux.
+
+It is built with Tauri 2, Rust, Vite, React and TypeScript. The apps it creates are built with the open-source [pake-cli](https://github.com/tw93/Pake), which Nativy runs as a separate program.
+
+## What it does
+
+- Create an app from a URL, a local HTML file or a folder with `index.html`. Give it a name and an icon.
+- Configure every pake-cli option worth exposing: window size and behaviour, tray, global shortcut, link handling, custom CSS/JS, downloads, privacy, proxy and packaging. Options arrive in groups, and risky ones carry a warning. Options for other platforms are shown, labelled, and marked as having no effect here.
+- Build with a live log, cancel at any time, then launch the app, reveal the installer, rebuild or remove it.
+- Reset an app's data (cookies, storage, window state) on every platform.
+- Check the build environment before building: Node.js, Rust, MSVC and WebView2, Xcode tools, WebKitGTK, and a stale build lock.
+
+### How Nativy uses pake-cli
+
+Nativy covers the gaps the [feature audit](FEATURE_AUDIT.md) found. [FEATURES.md](FEATURES.md) lists every Pake option and how Nativy handles it.
+
+| Concern | What Nativy does |
+| --- | --- |
+| Version drift | Pins pake-cli **3.21.0**. It uses a global `pake` only on the same 3.21 line, otherwise `npx pake-cli@3.21.0`. |
+| Config | One `--config <file> --json` file per build. It uses the camelCase keys from Pake's schema and absolute paths only. |
+| Privacy | Always passes an icon, so pake-cli never sends the site's address to third-party logo services. |
+| Identity | Generates a stable `identifier` once per app, so renaming keeps the app's data. |
+| Launching | Always sets `keepBinary`, so Nativy can start the built app. |
+| Outputs | Each build gets its own folder. Pake writes `<name>.<ext>` into the working directory and overwrites silently. |
+| Cache | `CARGO_TARGET_DIR` points to Nativy's cache folder instead of the npm package. |
+| Results | Reads the single JSON line from stdout and streams stderr as the build log. Handles exit codes 2, 3, 4 and 1. |
+| Cancel | Kills the whole process tree (`taskkill /T /F` on Windows, the process group elsewhere), then removes the stale `.pake-build.lock` and Pake's temporary workspaces. |
+| Validation | Checks the app name, version (MSI rules), proxy scheme (http/socks5), global shortcut, safe domains and internal-URL regex (compiled with Node, as the app does). Checks happen before a build. |
+| Profiles | Keeps app names unique, because pake-cli shares a browser profile between apps of the same name on Windows and Linux. |
+
+### Ad removal, honestly
+
+Every app includes Pake's built-in site styles, which hide X's promoted posts and YouTube's banner ad. You can hide anything else with your own CSS or JavaScript. **Nativy does not block ads or trackers at the network level.** Pake's filter-list blocking is only available in its runtime template, which pake-cli cannot enable.
+
+### Known platform limits
+
+These limits come from Pake and are shown in the app (About, app details, and next to each option).
+
+- The hidden title bar works on macOS only; Windows and Linux use a frameless window.
+- Linux: the tray icon has a menu but no click action, global shortcuts are unreliable on Wayland, and sign-in popups open in the same window.
+- Windows: no taskbar badge.
+- Windows/Linux: keyboard shortcuts live in the page, so they stop working after the app navigates to another site.
+- A proxy must be http or socks5. On macOS it only works when the app is built on macOS 14 or later.
+- Builds are unsigned, so SmartScreen and Gatekeeper warn the first time an app is opened.
+
+## Develop
+
+Requirements: Node.js 22.12+, Rust (stable), and Tauri's [platform prerequisites](https://v2.tauri.app/start/prerequisites/). Building *apps* with Nativy needs the same tools.
+
+```sh
+npm install
+npm run dev          # UI only, in the browser, with a mock backend (?empty, ?reset)
+npm run app:dev      # the real desktop app
+npm run typecheck
+npm run build        # frontend
+npm run app:build    # desktop app and installers
+cd src-tauri && cargo test
+```
+
+In plain Vite (`npm run dev`) the UI talks to an in-browser mock backend, so it can be designed and tested without Rust. Builds are simulated there; a URL containing `fail` simulates a failed build.
+
+### Layout
+
+```
+src/
+  styles/tokens.css    design tokens (light and dark)
+  styles/app.css       component and layout styles
+  components/          Button, Input, Dialog, DropdownMenu, Toast, ApplicationItem, Sidebar…
+  views/               Applications, App details, Create/Edit dialog, Settings, About
+  lib/options.ts       catalogue of per-app options, platform limits and warnings
+  lib/validation.ts    client-side mirror of the Rust validation
+  lib/backend.ts       backend interface; tauriBackend.ts and mockBackend.ts implement it
+src-tauri/src/
+  pake.rs              config writer, CLI resolution, process control, result parsing
+  builder.rs           build orchestration, log streaming, notifications
+  validate.rs          authoritative validation
+  envcheck.rs          pre-flight environment check
+  appdata.rs           "reset app data"
+  store.rs             JSON library with atomic writes
+  commands.rs          Tauri commands (each granted explicitly in capabilities/main.json)
+```
+
+### Testing
+
+Development and manual testing happen on **Windows**. GitHub Actions builds and tests on `windows-latest`, `macos-latest` and `ubuntu-latest`. A green CI build on macOS or Linux means it compiles and packages. It does not mean those platforms were tested at runtime.
+
+## Attribution and licence
+
+Nativy is released under the MIT licence.
+
+Apps are built with [pake-cli](https://github.com/tw93/Pake) by tw93 and contributors, licensed GPL-3.0 with the Pake output exception. Nativy does not bundle, modify or redistribute pake-cli. It downloads the pinned version from npm, or uses one you installed, and runs it as a separate program. Apps produced through pake-cli's standard build process may be licensed as their authors choose.
+
+Nativy is an independent project. It is not affiliated with or endorsed by the Pake project, and "Pake" is used here only to identify the software Nativy runs. Some names inside generated apps are fixed by pake-cli and cannot be changed through its options: the `pake-` binary prefix, the Linux desktop-entry prefix, and the macOS "About Pake" menu item.

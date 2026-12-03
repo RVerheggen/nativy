@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 2 207 62" width="414" height="124" role="img" aria-label="nativy — Cascade lockup">
+  <title>nativy — Cascade lockup</title>
+  <defs>
+    <mask id="b-cascade-lockup-mono-m0" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M6 6 L17 6 L47 49.33 L47 58 L42 58Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="miter"/><path d="M45 14H55A3 3 0 0 1 58 17V55A3 3 0 0 1 55 58H45A3 3 0 0 1 42 55V17A3 3 0 0 1 45 14ZM47.5 19.5 L52.5 19.5 L52.5 52.5 L47.5 52.5Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="miter" fill-rule="evenodd"/></mask>
+    <mask id="b-cascade-lockup-mono-m1" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M45 14H55A3 3 0 0 1 58 17V55A3 3 0 0 1 55 58H45A3 3 0 0 1 42 55V17A3 3 0 0 1 45 14ZM47.5 19.5 L52.5 19.5 L52.5 52.5 L47.5 52.5Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="miter" fill-rule="evenodd"/></mask>
+  </defs>
+  <g id="symbol">
+    <path d="M9 6H19A3 3 0 0 1 22 9V47A3 3 0 0 1 19 50H9A3 3 0 0 1 6 47V9A3 3 0 0 1 9 6ZM11.5 11.5 L16.5 11.5 L16.5 44.5 L11.5 44.5Z" fill="#292524" fill-rule="evenodd" mask="url(#b-cascade-lockup-mono-m0)"/>
+    <path d="M6 6 L17 6 L47 49.33 L47 58 L42 58Z" fill="#292524" mask="url(#b-cascade-lockup-mono-m1)"/>
+    <path d="M45 14H55A3 3 0 0 1 58 17V55A3 3 0 0 1 55 58H45A3 3 0 0 1 42 55V17A3 3 0 0 1 45 14ZM47.5 19.5 L52.5 19.5 L52.5 52.5 L47.5 52.5Z" fill="#292524" fill-rule="evenodd"/>
+  </g>
+  <g id="wordmark" transform="translate(72 5)">
+    <path fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M2.6 40V14M2.6 25.3A8.7 8.7 0 0 1 20 25.3V40"/>
+    <circle fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" cx="41.6" cy="27" r="10.4"/>
+    <path fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M52 14V40"/>
+    <path fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M63.3 7V40M57.4 16.6H69.2"/>
+    <path fill="none" stroke="#292524" stroke-width="5.2" stroke-linecap="butt" stroke-linejoin="round" d="M77.6 14V40"/>
+    <circle fill="#292524" cx="77.6" cy="7.6" r="3.1"/>
+    <path fill="#292524" d="M84 14 L89.6 14 L96 32.5 L102.4 14 L108 14 L99 40 L93 40Z"/>
+    <path fill="#292524" d="M111 14 L116.6 14 L123 32.5 L129.4 14 L135 14 L120.5 56 L114.9 56 L120.2 40.6Z"/>
+  </g>
+</svg>

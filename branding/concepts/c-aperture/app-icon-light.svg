@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Nativy application icon — Aperture">
+  <title>Nativy application icon — Aperture</title>
+  <defs>
+    <mask id="c-aperture-icon-light-m0" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M13.38 0 L46 0 L46 42.4Z" fill="#000"/><path d="M18 21.6 L18 64 L50.62 64Z" fill="#000"/></mask>
+    <mask id="c-aperture-icon-light-m1" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M13.38 0 L46 0 L46 42.4Z" fill="#000"/><path d="M18 21.6 L18 64 L50.62 64Z" fill="#000"/></mask>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#FAFAF9"/>
+  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#D4D4D4" stroke-width="6"/>
+  <g transform="translate(192 192) scale(10)">
+    <path d="M11 6H27A5 5 0 0 1 32 11V45A5 5 0 0 1 27 50H11A5 5 0 0 1 6 45V11A5 5 0 0 1 11 6Z" fill="#C2410C" mask="url(#c-aperture-icon-light-m0)"/>
+    <path d="M37 14H53A5 5 0 0 1 58 19V53A5 5 0 0 1 53 58H37A5 5 0 0 1 32 53V19A5 5 0 0 1 37 14Z" fill="#F97316" mask="url(#c-aperture-icon-light-m1)"/>
+  </g>
+</svg>

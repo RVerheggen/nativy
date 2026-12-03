@@ -1,0 +1,230 @@
+// Mirrors src-tauri/src/models.rs (camelCase on the wire).
+
+export type OS = "windows" | "macos" | "linux";
+
+export interface AppOptions {
+  useLocalFile: boolean;
+  appVersion: string;
+  title: string;
+  width: number;
+  height: number;
+  minWidth: number;
+  minHeight: number;
+  fullscreen: boolean;
+  maximize: boolean;
+  alwaysOnTop: boolean;
+  hideTitleBar: boolean;
+  hideWindowDecorations: boolean;
+  darkMode: boolean;
+  zoom: number;
+  showSystemTray: boolean;
+  startToTray: boolean;
+  hideOnClose: boolean | null;
+  activationShortcut: string;
+  multiWindow: boolean;
+  multiInstance: boolean;
+  newWindow: boolean;
+  enableFind: boolean;
+  disabledWebShortcuts: boolean;
+  restoreLastUrl: boolean;
+  safeDomain: string;
+  internalUrlRegex: string;
+  forceInternalNavigation: boolean;
+  inject: string[];
+  downloadDir: string;
+  incognito: boolean;
+  passwordAutosave: boolean;
+  basicAuth: boolean;
+  camera: boolean;
+  microphone: boolean;
+  proxyUrl: string;
+  userAgent: string;
+  ignoreCertificateErrors: boolean;
+  wasm: boolean;
+  targets: string;
+  multiArch: boolean;
+  bundle: boolean;
+  install: boolean;
+  windowsToolchain: string;
+  installerLanguage: string;
+  debug: boolean;
+}
+
+export const DEFAULT_OPTIONS: AppOptions = {
+  useLocalFile: false,
+  appVersion: "1.0.0",
+  title: "",
+  width: 1200,
+  height: 780,
+  minWidth: 0,
+  minHeight: 0,
+  fullscreen: false,
+  maximize: false,
+  alwaysOnTop: false,
+  hideTitleBar: false,
+  hideWindowDecorations: false,
+  darkMode: false,
+  zoom: 100,
+  showSystemTray: false,
+  startToTray: false,
+  hideOnClose: null,
+  activationShortcut: "",
+  multiWindow: false,
+  multiInstance: false,
+  newWindow: false,
+  enableFind: false,
+  disabledWebShortcuts: false,
+  restoreLastUrl: true,
+  safeDomain: "",
+  internalUrlRegex: "",
+  forceInternalNavigation: false,
+  inject: [],
+  downloadDir: "",
+  incognito: false,
+  passwordAutosave: false,
+  basicAuth: false,
+  camera: false,
+  microphone: false,
+  proxyUrl: "",
+  userAgent: "",
+  ignoreCertificateErrors: false,
+  wasm: false,
+  targets: "",
+  multiArch: false,
+  bundle: true,
+  install: false,
+  windowsToolchain: "",
+  installerLanguage: "en-US",
+  debug: false,
+};
+
+export type SourceKind = "web" | "local";
+export type AppStatus = "draft" | "building" | "ready" | "failed" | "outdated";
+
+export interface Artifact {
+  path: string;
+  sizeBytes: number;
+  format: string;
+}
+
+export interface BuildFailure {
+  code: string;
+  message: string;
+  hint: string | null;
+}
+
+export interface BuildRecord {
+  startedAt: number;
+  finishedAt: number | null;
+  ok: boolean;
+  cancelled: boolean;
+  exitCode: number | null;
+  warnings: string[];
+  error: BuildFailure | null;
+  command: string;
+}
+
+export interface AppEntry {
+  id: string;
+  identifier: string;
+  name: string;
+  source: SourceKind;
+  url: string;
+  icon: string | null;
+  options: AppOptions;
+  customCss: string;
+  customJs: string;
+  status: AppStatus;
+  lastBuild: BuildRecord | null;
+  artifacts: Artifact[];
+  outputDir: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface AppInput {
+  name: string;
+  source: SourceKind;
+  url: string;
+  icon: string | null;
+  options: AppOptions;
+  customCss: string;
+  customJs: string;
+}
+
+export type ThemePreference = "system" | "light" | "dark";
+export type CliSource = "auto" | "global" | "npx" | "custom";
+
+export interface Settings {
+  theme: ThemePreference;
+  outputDir: string | null;
+  cliSource: CliSource;
+  cliCustomPath: string;
+  notifyOnComplete: boolean;
+  useCnMirror: boolean;
+}
+
+export interface Snapshot {
+  apps: AppEntry[];
+  settings: Settings;
+  platform: { os: OS; arch: string };
+  defaultOutputDir: string;
+  cacheDir: string;
+  dataDir: string;
+  version: string;
+  pakeVersion: string;
+  building: { appId: string; startedAt: number } | null;
+}
+
+export type Severity = "error" | "warning";
+
+export interface FieldIssue {
+  field: string;
+  message: string;
+  severity: Severity;
+}
+
+export interface BackendError {
+  code: string;
+  message: string;
+  hint?: string;
+  issues?: FieldIssue[];
+}
+
+export type CheckStatus = "ok" | "warning" | "missing";
+
+export interface EnvCheck {
+  id: string;
+  label: string;
+  status: CheckStatus;
+  detail: string;
+  hint: string | null;
+  fix: string | null;
+}
+
+export interface EnvReport {
+  checks: EnvCheck[];
+  ready: boolean;
+  cli: string;
+}
+
+export interface BuildLogEvent {
+  appId: string;
+  line: string;
+}
+
+export interface BuildFinishedEvent {
+  app: AppEntry;
+  ok: boolean;
+  cancelled: boolean;
+}
+
+export function isBackendError(value: unknown): value is BackendError {
+  return typeof value === "object" && value !== null && "code" in value && "message" in value;
+}
+
+export function errorMessage(value: unknown): string {
+  if (isBackendError(value)) return value.hint ? `${value.message} ${value.hint}` : value.message;
+  if (value instanceof Error) return value.message;
+  return String(value);
+}

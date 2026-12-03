@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Nativy symbol — Hinge">
+  <title>Nativy symbol — Hinge</title>
+  <defs>
+    <mask id="a-hinge-mono-dark-m0" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M58 58 L29.86 36.87 L35.86 28.87 L48 38 L48 6 L58 6Z" fill="#000" stroke="#000" stroke-width="4.8" stroke-linejoin="miter"/></mask>
+  </defs>
+  <g>
+    <path d="M6 6 L34.14 27.13 L28.14 35.13 L16 26 L16 58 L6 58Z" fill="#292524" mask="url(#a-hinge-mono-dark-m0)"/>
+    <path d="M58 58 L29.86 36.87 L35.86 28.87 L48 38 L48 6 L58 6Z" fill="#292524"/>
+  </g>
+</svg>

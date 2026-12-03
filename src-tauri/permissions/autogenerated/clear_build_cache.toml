@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clear-build-cache"
+description = "Enables the clear_build_cache command without any pre-configured scope."
+commands.allow = ["clear_build_cache"]
+
+[[permission]]
+identifier = "deny-clear-build-cache"
+description = "Denies the clear_build_cache command without any pre-configured scope."
+commands.deny = ["clear_build_cache"]

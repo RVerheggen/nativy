@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-icon-preview"
+description = "Enables the read_icon_preview command without any pre-configured scope."
+commands.allow = ["read_icon_preview"]
+
+[[permission]]
+identifier = "deny-read-icon-preview"
+description = "Denies the read_icon_preview command without any pre-configured scope."
+commands.deny = ["read_icon_preview"]

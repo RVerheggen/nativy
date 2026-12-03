@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Sidebar, type NavTarget } from "./components/app";
 import { ToastProvider } from "./components/overlays";
@@ -11,14 +11,36 @@ import { AppEditorDialog } from "./views/AppEditorDialog";
 import { ApplicationsView } from "./views/ApplicationsView";
 import { SettingsView } from "./views/SettingsView";
 
+const SIDEBAR_KEY = "nativy.sidebar";
+
+/** Collapsed or expanded, remembered per machine. Without a saved choice the
+    sidebar starts collapsed only in a narrow window. */
+function useSidebar() {
+  const [collapsed, setCollapsed] = useState(() => {
+    const saved = localStorage.getItem(SIDEBAR_KEY);
+    if (saved === "collapsed") return true;
+    if (saved === "expanded") return false;
+    return window.innerWidth < 860;
+  });
+  const toggle = useCallback(() => {
+    setCollapsed((c) => {
+      localStorage.setItem(SIDEBAR_KEY, c ? "expanded" : "collapsed");
+      return !c;
+    });
+  }, []);
+  return [collapsed, toggle] as const;
+}
+
 function Shell() {
   const { snapshot, route, navigate, editor, openEditor, backend } = useStore();
   const searchRef = useRef<HTMLInputElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   useTheme(snapshot.settings.theme, backend);
   const os = snapshot.platform.os;
+  const [collapsed, toggleSidebar] = useSidebar();
 
-  // Global shortcuts: ⌘/Ctrl+N new, +F search, +, settings, +1 applications.
+  // Global shortcuts: ⌘/Ctrl+N new, +F search, +, settings, +1 applications,
+  // +B sidebar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = os === "macos" ? e.metaKey : e.ctrlKey;
@@ -34,6 +56,9 @@ function Shell() {
       } else if (key === "1") {
         e.preventDefault();
         navigate({ name: "apps" });
+      } else if (key === "b") {
+        e.preventDefault();
+        toggleSidebar();
       } else if (key === "f") {
         e.preventDefault();
         if (route.name !== "apps") navigate({ name: "apps" });
@@ -42,7 +67,7 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [os, openEditor, navigate, route.name]);
+  }, [os, openEditor, navigate, route.name, toggleSidebar]);
 
   // Move focus to the new page for screen-reader and keyboard users.
   useEffect(() => {
@@ -58,7 +83,7 @@ function Shell() {
   const buildingApp = snapshot.building ? snapshot.apps.find((a) => a.id === snapshot.building?.appId) : undefined;
 
   return (
-    <div className="shell">
+    <div className={`shell${collapsed ? " shell--collapsed" : ""}`}>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
@@ -66,6 +91,10 @@ function Shell() {
         current={current}
         appCount={snapshot.apps.length}
         mod={modKey(os)}
+        collapsed={collapsed}
+        onToggle={toggleSidebar}
+        version={snapshot.version}
+        pakeVersion={snapshot.pakeVersion}
         onNavigate={(t) => (t === "create" ? openEditor({ mode: "create" }) : navigate({ name: t }))}
         buildStatus={
           buildingApp && (
@@ -75,6 +104,7 @@ function Shell() {
               style={{ cursor: "pointer", textAlign: "left", color: "inherit" }}
               onClick={() => navigate({ name: "app", id: buildingApp.id })}
               aria-label={`Building ${buildingApp.name}. Show progress.`}
+              title={collapsed ? `Building ${buildingApp.name}` : undefined}
             >
               <span className="row">
                 <Loader2 size={14} className="spin" style={{ color: "var(--color-primary)" }} aria-hidden />

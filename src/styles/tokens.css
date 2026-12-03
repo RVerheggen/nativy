@@ -70,7 +70,8 @@
   --dur-page: 200ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
 
-  --sidebar-width: 216px;
+  --sidebar-width: 232px;
+  --sidebar-collapsed-width: 64px;
   --content-max: 960px;
 }
 

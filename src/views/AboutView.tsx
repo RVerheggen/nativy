@@ -80,6 +80,10 @@ export function AboutView() {
             <dd>
               <ShortcutHint keys={[mod, "1"]} />
             </dd>
+            <dt>Show or hide sidebar labels</dt>
+            <dd>
+              <ShortcutHint keys={[mod, "B"]} />
+            </dd>
           </dl>
         </Card>
 

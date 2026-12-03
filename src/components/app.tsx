@@ -12,6 +12,8 @@ import {
   LayoutGrid,
   Loader2,
   MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Play,
   Plus,
@@ -20,6 +22,8 @@ import {
   Trash2,
 } from "lucide-react";
 import symbolUrl from "../assets/brand/nativy-symbol.svg";
+import lockupLight from "../assets/brand/nativy-lockup-light.svg";
+import lockupDark from "../assets/brand/nativy-lockup-dark.svg";
 import type { AppEntry, AppStatus } from "../lib/types";
 import { displayUrl } from "../lib/format";
 import { Badge, IconButton, Kbd, type BadgeTone } from "./controls";
@@ -224,23 +228,50 @@ export function Sidebar({
   appCount,
   mod,
   buildStatus,
+  collapsed,
+  onToggle,
+  version,
+  pakeVersion,
 }: {
   current: NavTarget;
   onNavigate: (t: NavTarget) => void;
   appCount: number;
   mod: string;
   buildStatus?: ReactNode;
+  collapsed: boolean;
+  onToggle: () => void;
+  version: string;
+  pakeVersion: string;
 }) {
+  const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   return (
-    <nav className="sidebar" aria-label="Main">
+    <nav className={`sidebar${collapsed ? " sidebar--collapsed" : ""}`} aria-label="Main">
       <div className="sidebar__brand">
-        <img src={symbolUrl} alt="" />
-        <span className="sidebar__wordmark">nativy</span>
+        {collapsed ? (
+          <img className="sidebar__symbol" src={symbolUrl} alt="Nativy" />
+        ) : (
+          <>
+            <img className="sidebar__lockup only-light" src={lockupLight} alt="Nativy" />
+            <img className="sidebar__lockup only-dark" src={lockupDark} alt="Nativy" />
+          </>
+        )}
+        <IconButton
+          label={toggleLabel}
+          size="sm"
+          tooltip={false}
+          title={`${toggleLabel} (${mod}+B)`}
+          aria-expanded={!collapsed}
+          className="sidebar__toggle"
+          onClick={onToggle}
+        >
+          {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+        </IconButton>
       </div>
       <div className="sidebar__section">
         <NavigationItem
           icon={<LayoutGrid size={16} aria-hidden />}
           label="Applications"
+          title={`Applications (${mod}+1)`}
           count={appCount}
           current={current === "apps"}
           onClick={() => onNavigate("apps")}
@@ -265,6 +296,9 @@ export function Sidebar({
         />
         <NavigationItem icon={<Info size={16} aria-hidden />} label="About Nativy" current={current === "about"} onClick={() => onNavigate("about")} />
       </div>
+      <p className="sidebar__version" title={`Nativy ${version}, builds with pake-cli ${pakeVersion}`}>
+        {collapsed ? `v${version.split(" ")[0]}` : `Version ${version}`}
+      </p>
     </nav>
   );
 }

@@ -19,6 +19,7 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-md);
   line-height: var(--leading);
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
@@ -36,6 +37,18 @@ button {
 
 p {
   margin: 0;
+}
+
+dl,
+dd,
+ul,
+ol {
+  margin: 0;
+}
+
+/* Lucide's default 2px stroke reads heavier than 13–14px Geist. */
+svg.lucide {
+  stroke-width: 1.75;
 }
 
 h1,
@@ -131,10 +144,12 @@ a {
   justify-content: space-between;
   gap: var(--space-2);
   min-height: 40px;
-  padding: 0 0 var(--space-5) var(--space-2);
+  /* The mark's left edge lines up with the nav icons' drawn edge, not their
+     box (Lucide icons carry 2px of inset). */
+  padding: 0 0 var(--space-6) 13px;
 }
 .sidebar__lockup {
-  height: 30px;
+  height: 28px;
   width: auto;
 }
 .sidebar__symbol {
@@ -166,7 +181,7 @@ a {
 .sidebar--collapsed .sidebar__brand {
   flex-direction: column;
   gap: var(--space-3);
-  padding: 0 0 var(--space-4);
+  padding: 0 0 var(--space-5);
 }
 .sidebar--collapsed .nav-item__label,
 .sidebar--collapsed .nav-item__hint,
@@ -211,9 +226,10 @@ a {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   height: 32px;
   padding: 0 var(--space-2) 0 var(--space-3);
+  line-height: 1;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -278,7 +294,7 @@ a {
   width: 100%;
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--space-8) var(--space-8) var(--space-12);
+  padding: 28px var(--space-8) var(--space-12);
   animation: page-in var(--dur-page) var(--ease-out);
 }
 
@@ -301,10 +317,11 @@ a {
 }
 .page-header h1 {
   font-size: var(--text-2xl);
-  letter-spacing: -0.025em;
+  line-height: 1.15;
+  letter-spacing: -0.022em;
 }
 .page-header__subtitle {
-  margin-top: var(--space-1);
+  margin-top: 6px;
   color: var(--color-muted);
   font-size: var(--text-sm);
 }
@@ -325,6 +342,16 @@ a {
 .toolbar__search {
   flex: 1;
   max-width: 340px;
+  margin-right: auto;
+}
+.toolbar__search .input-group__suffix {
+  display: flex;
+}
+.toolbar__search .input {
+  padding-right: 64px;
+}
+.toolbar__search .input:not(:placeholder-shown) ~ .input-group__suffix {
+  display: none;
 }
 
 /* ---------- Buttons ---------- */
@@ -918,35 +945,76 @@ a {
 /* ---------- App icon ---------- */
 
 .app-icon {
+  --icon-bg: var(--color-surface-2);
+  --icon-fg: var(--color-foreground);
   display: grid;
   place-items: center;
   flex: none;
   width: 36px;
   height: 36px;
   border-radius: var(--radius-icon);
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border-subtle);
-  color: var(--color-foreground);
+  background: var(--icon-bg);
+  /* A hairline in the icon's own hue keeps light tints from dissolving. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--icon-fg) 12%, transparent);
+  color: var(--icon-fg);
+  font-size: 15px;
   font-weight: var(--weight-semibold);
-  font-size: var(--text-md);
+  line-height: 1;
+  letter-spacing: -0.01em;
   overflow: hidden;
+}
+.app-icon--image {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
 }
 .app-icon img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
+.app-icon[data-tint="0"] {
+  --icon-bg: var(--tint-0-bg);
+  --icon-fg: var(--tint-0-fg);
+}
+.app-icon[data-tint="1"] {
+  --icon-bg: var(--tint-1-bg);
+  --icon-fg: var(--tint-1-fg);
+}
+.app-icon[data-tint="2"] {
+  --icon-bg: var(--tint-2-bg);
+  --icon-fg: var(--tint-2-fg);
+}
+.app-icon[data-tint="3"] {
+  --icon-bg: var(--tint-3-bg);
+  --icon-fg: var(--tint-3-fg);
+}
+.app-icon[data-tint="4"] {
+  --icon-bg: var(--tint-4-bg);
+  --icon-fg: var(--tint-4-fg);
+}
+.app-icon[data-tint="5"] {
+  --icon-bg: var(--tint-5-bg);
+  --icon-fg: var(--tint-5-fg);
+}
+.app-icon[data-tint="6"] {
+  --icon-bg: var(--tint-6-bg);
+  --icon-fg: var(--tint-6-fg);
+}
+.app-icon[data-tint="7"] {
+  --icon-bg: var(--tint-7-bg);
+  --icon-fg: var(--tint-7-fg);
+}
 .app-icon--lg {
-  width: 56px;
-  height: 56px;
-  font-size: var(--text-xl);
-  border-radius: 13px;
+  width: 52px;
+  height: 52px;
+  font-size: 22px;
+  border-radius: 12px;
 }
 .app-icon--xl {
-  width: 72px;
-  height: 72px;
-  font-size: 26px;
-  border-radius: 16px;
+  width: 64px;
+  height: 64px;
+  font-size: 27px;
+  border-radius: 14px;
 }
 
 /* ---------- Application list / grid ---------- */
@@ -999,13 +1067,18 @@ a {
   flex-direction: column;
   min-width: 0;
 }
+.app-row__text {
+  gap: 1px;
+}
 .app-row__name {
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
+  line-height: 1.35;
   color: var(--color-foreground-strong);
 }
 .app-row__url {
   font-size: var(--text-xs);
+  line-height: 1.35;
   color: var(--color-muted);
 }
 .app-row__actions {
@@ -1466,8 +1539,10 @@ a {
 .kv {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-2) var(--space-4);
+  gap: 10px var(--space-5);
   font-size: var(--text-xs);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
 .kv dt {
   color: var(--color-muted);

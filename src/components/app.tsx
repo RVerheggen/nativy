@@ -29,10 +29,23 @@ import { displayUrl } from "../lib/format";
 import { Badge, IconButton, Kbd, type BadgeTone } from "./controls";
 import { DropdownMenu, type MenuItem } from "./overlays";
 
+/** Stable tint for an app without an icon, derived from its name. */
+export function iconTint(name: string): number {
+  let h = 0;
+  for (const ch of name.trim().toLowerCase()) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
+  return h % 8;
+}
+
+function monogram(name: string): string {
+  const first = [...name.trim()][0];
+  return first ? first.toLocaleUpperCase() : "?";
+}
+
 export function AppIcon({ app, src, size = "md" }: { app: Pick<AppEntry, "name">; src?: string | null; size?: "md" | "lg" | "xl" }) {
+  const cls = `app-icon${size !== "md" ? ` app-icon--${size}` : ""}${src ? " app-icon--image" : ""}`;
   return (
-    <span className={`app-icon${size !== "md" ? ` app-icon--${size}` : ""}`} aria-hidden>
-      {src ? <img src={src} alt="" draggable={false} /> : (app.name.trim().charAt(0) || "?").toUpperCase()}
+    <span className={cls} data-tint={src ? undefined : iconTint(app.name)} aria-hidden>
+      {src ? <img src={src} alt="" draggable={false} /> : monogram(app.name)}
     </span>
   );
 }

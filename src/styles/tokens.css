@@ -119,6 +119,16 @@
 
   --shadow-popover: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.08);
   --shadow-dialog: 0 1px 3px rgb(0 0 0 / 0.06), 0 20px 48px rgb(0 0 0 / 0.14);
+
+  /* Monogram tints for apps without an icon: muted, no purple or pink. */
+  --tint-0-bg: #ffedd5; --tint-0-fg: #c2410c; /* ember */
+  --tint-1-bg: #fef3c7; --tint-1-fg: #a16207; /* amber */
+  --tint-2-bg: #dcfce7; --tint-2-fg: #15803d; /* green */
+  --tint-3-bg: #ccfbf1; --tint-3-fg: #0f766e; /* teal */
+  --tint-4-bg: #e0f2fe; --tint-4-fg: #0369a1; /* sky */
+  --tint-5-bg: #dbeafe; --tint-5-fg: #1d4ed8; /* blue */
+  --tint-6-bg: #e2e8f0; --tint-6-fg: #334155; /* slate */
+  --tint-7-bg: #e7e5e4; --tint-7-fg: #44403c; /* stone */
 }
 
 [data-theme="dark"] {
@@ -162,6 +172,15 @@
 
   --shadow-popover: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.4);
   --shadow-dialog: 0 1px 3px rgb(0 0 0 / 0.3), 0 20px 48px rgb(0 0 0 / 0.5);
+
+  --tint-0-bg: rgb(249 115 22 / 0.16); --tint-0-fg: #fdba74;
+  --tint-1-bg: rgb(234 179 8 / 0.14); --tint-1-fg: #fcd34d;
+  --tint-2-bg: rgb(34 197 94 / 0.14); --tint-2-fg: #86efac;
+  --tint-3-bg: rgb(20 184 166 / 0.15); --tint-3-fg: #5eead4;
+  --tint-4-bg: rgb(14 165 233 / 0.15); --tint-4-fg: #7dd3fc;
+  --tint-5-bg: rgb(59 130 246 / 0.16); --tint-5-fg: #93c5fd;
+  --tint-6-bg: rgb(148 163 184 / 0.16); --tint-6-fg: #cbd5e1;
+  --tint-7-bg: rgb(168 162 158 / 0.16); --tint-7-fg: #d6d3d1;
 }
 
 @media (prefers-reduced-motion: reduce) {

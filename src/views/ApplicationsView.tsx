@@ -75,7 +75,7 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
       ) : (
         <>
           <div className="toolbar">
-            <div className="input-group toolbar__search">
+            <div className="input-group input-group--suffix toolbar__search">
               <Search size={15} className="input-group__icon" aria-hidden />
               <Input
                 ref={searchRef}
@@ -86,10 +86,10 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === "Escape" && setQuery("")}
               />
+              <span className="input-group__suffix" aria-hidden>
+                <ShortcutHint keys={[mod, "F"]} />
+              </span>
             </div>
-            <span className="small subtle" aria-hidden style={{ marginRight: "auto" }}>
-              <ShortcutHint keys={[mod, "F"]} />
-            </span>
             <IconButton label="List view" aria-pressed={layout === "list"} onClick={() => setLayoutPersist("list")}>
               <List size={16} />
             </IconButton>

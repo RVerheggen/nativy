@@ -1,13 +1,16 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import { Button, Card } from "../components/controls";
 import { useStore } from "../lib/store";
 import { PLATFORM_LIMITS } from "../lib/options";
 import { ShortcutHint } from "../components/app";
 import { BrandLockup } from "../components/brand";
 import { modKey } from "../lib/format";
+import { changelogUrl, REPO_URL } from "../lib/changelog";
+import { useUpdates } from "../lib/updates";
 
 export function AboutView() {
   const { snapshot, backend } = useStore();
+  const { check, available, checkNow, openDialog } = useUpdates();
   const mod = modKey(snapshot.platform.os);
   const link = (url: string, label: string) => (
     <Button size="sm" variant="ghost" icon={<ExternalLink size={14} />} onClick={() => void backend.openUrl(url).catch(() => {})}>
@@ -20,6 +23,18 @@ export function AboutView() {
       <div className="about-hero">
         <BrandLockup height={40} />
         <p className="muted">From web to native. Version {snapshot.version}.</p>
+        <div className="row row--wrap" style={{ marginLeft: -12 }}>
+          {link(backend.kind === "tauri" ? changelogUrl(snapshot.version) : `${REPO_URL}/blob/main/CHANGELOG.md`, "Release notes")}
+          {available ? (
+            <Button size="sm" variant="ghost" onClick={openDialog}>
+              Update to {available.version}…
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" icon={<RefreshCw size={14} />} loading={check.phase === "checking"} onClick={() => void checkNow()}>
+              {check.phase === "current" ? "Up to date. Check again" : "Check for updates"}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="stack">

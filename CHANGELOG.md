@@ -4,6 +4,14 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 
 ## Unreleased
 
+## 0.1.1 (2026-12-04)
+
+### Added
+- About shows links to the release notes and a **Check for updates** button.
+
+### Releases
+- First update published through the updater, to test it end to end.
+
 ## 0.1.0 (2026-12-04)
 
 ### Added

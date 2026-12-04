@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, AlertTriangle, CheckCircle2, Folder, FolderOpen, Monitor, Moon, RefreshCw, Sun, Wrench } from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { AlertCircle, AlertTriangle, ArrowUpCircle, CheckCircle2, Folder, FolderOpen, Monitor, Moon, RefreshCw, Sun, Wrench } from "lucide-react";
 import { SettingsSection } from "../components/app";
 import { Button, Field, Input, SegmentedControl, Select, SwitchRow } from "../components/controls";
 import { ConfirmDialog, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatRelative } from "../lib/format";
+import { useUpdates } from "../lib/updates";
 import { errorMessage, type CliSource, type EnvReport, type Settings, type ThemePreference } from "../lib/types";
 
 export function SettingsView() {
@@ -59,6 +60,8 @@ export function SettingsView() {
           ]}
         />
       </SettingsSection>
+
+      <UpdatesSection version={snapshot.version} />
 
       <SettingsSection title="Builds" description="Where installers go and how pake-cli runs.">
         <Field
@@ -252,5 +255,42 @@ export function SettingsView() {
         </p>
       </ConfirmDialog>
     </div>
+  );
+}
+
+function UpdatesSection({ version }: { version: string }) {
+  const { check, available, checkNow, openDialog } = useUpdates();
+  const checking = check.phase === "checking";
+  let status: ReactNode = "Nativy checks for a new version every few hours.";
+  if (check.phase === "current") status = <>Nativy is up to date. Checked {formatRelative(check.at)}.</>;
+  if (check.phase === "error")
+    status = (
+      <span className="row" style={{ gap: 6, color: "var(--color-danger)" }}>
+        <AlertCircle size={14} aria-hidden /> Could not check: {check.message}
+      </span>
+    );
+  if (available && check.phase !== "checking") status = <>Version {available.version} is available.</>;
+
+  return (
+    <SettingsSection title="Updates" description="Updates come from Nativy's GitHub releases and are verified before they install.">
+      <div className="row row--wrap">
+        <div className="grow">
+          <p className="small" style={{ fontWeight: 500 }}>
+            Nativy {version}
+          </p>
+          <p className="small muted" role="status">
+            {checking ? "Checking for updates…" : status}
+          </p>
+        </div>
+        {available && (
+          <Button size="sm" variant="primary" icon={<ArrowUpCircle size={14} />} onClick={openDialog}>
+            See update
+          </Button>
+        )}
+        <Button size="sm" icon={<RefreshCw size={14} />} loading={checking} onClick={() => void checkNow()}>
+          Check for updates
+        </Button>
+      </div>
+    </SettingsSection>
   );
 }

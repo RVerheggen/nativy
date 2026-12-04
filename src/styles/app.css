@@ -195,6 +195,34 @@ a {
   justify-content: center;
   padding: 0;
 }
+.sidebar__update {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  color: var(--color-primary-soft-foreground);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-hover) var(--ease-out);
+}
+.sidebar__update:hover {
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+.sidebar--collapsed .sidebar__update {
+  width: 40px;
+  justify-content: center;
+  padding: 0;
+}
+.sidebar--collapsed .sidebar__update-text {
+  display: none;
+}
 .sidebar--collapsed .sidebar__build {
   padding: var(--space-2);
 }
@@ -1729,4 +1757,63 @@ a {
 
 h1[tabindex="-1"]:focus {
   outline: none;
+}
+
+/* ---------- Updates ---------- */
+
+.whats-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.whats-new__release h3 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: var(--text-md);
+}
+.whats-new__date {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--color-muted);
+}
+.markdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.markdown h4 {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted);
+}
+.markdown ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 18px;
+}
+.markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--color-code);
+}
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 200px;
+}
+.progress--determinate::after {
+  display: none;
+}
+.progress--determinate > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: width var(--dur-hover) linear;
 }

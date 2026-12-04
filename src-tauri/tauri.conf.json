@@ -36,7 +36,9 @@
       },
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPDATA/icons/*"]
+        "scope": [
+          "$APPDATA/icons/*"
+        ]
       }
     }
   },
@@ -55,5 +57,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ0MjE2MzM5QUMwQTE4OUMKUldTY0dBcXNPV01oMUR5a1VtRE5ZWFBoOWdyZVNqa3YybExWdzZhWXVJVnZiRjMxRS96QTJ4M0MK",
+      "endpoints": [
+        "https://github.com/RVerheggen/nativy/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

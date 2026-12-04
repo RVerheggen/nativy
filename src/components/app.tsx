@@ -240,6 +240,7 @@ export function Sidebar({
   appCount,
   mod,
   buildStatus,
+  updateStatus,
   collapsed,
   onToggle,
   version,
@@ -250,6 +251,7 @@ export function Sidebar({
   appCount: number;
   mod: string;
   buildStatus?: ReactNode;
+  updateStatus?: ReactNode;
   collapsed: boolean;
   onToggle: () => void;
   version: string;
@@ -291,6 +293,7 @@ export function Sidebar({
       </div>
       <div className="sidebar__spacer" />
       {buildStatus}
+      {updateStatus}
       <div className="sidebar__section">
         <NavigationItem
           icon={<SettingsIcon size={16} aria-hidden />}

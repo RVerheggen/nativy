@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { ArrowUpCircle, Loader2 } from "lucide-react";
 import { Sidebar, type NavTarget } from "./components/app";
 import { ToastProvider } from "./components/overlays";
 import { StoreProvider, useStore } from "./lib/store";
 import { useTheme } from "./lib/theme";
+import { UpdateProvider, useUpdates } from "./lib/updates";
 import { modKey } from "./lib/format";
 import { AboutView } from "./views/AboutView";
 import { AppDetailsView } from "./views/AppDetailsView";
 import { AppEditorDialog } from "./views/AppEditorDialog";
 import { ApplicationsView } from "./views/ApplicationsView";
 import { SettingsView } from "./views/SettingsView";
+import { UpdateDialog } from "./views/UpdateDialog";
 
 const SIDEBAR_KEY = "nativy.sidebar";
 
@@ -29,6 +31,19 @@ function useSidebar() {
     });
   }, []);
   return [collapsed, toggle] as const;
+}
+
+/** Sidebar notice for an available update; opens the update dialog. */
+function UpdateNotice({ collapsed }: { collapsed: boolean }) {
+  const { available, openDialog } = useUpdates();
+  if (!available) return null;
+  const label = `Update to ${available.version}`;
+  return (
+    <button type="button" className="sidebar__update" onClick={openDialog} title={collapsed ? label : undefined} aria-label={`${label}. See what's new.`}>
+      <ArrowUpCircle size={16} aria-hidden />
+      <span className="sidebar__update-text">{label}</span>
+    </button>
+  );
 }
 
 function Shell() {
@@ -94,6 +109,7 @@ function Shell() {
         collapsed={collapsed}
         onToggle={toggleSidebar}
         version={snapshot.version}
+        updateStatus={<UpdateNotice collapsed={collapsed} />}
         pakeVersion={snapshot.pakeVersion}
         onNavigate={(t) => (t === "create" ? openEditor({ mode: "create" }) : navigate({ name: t }))}
         buildStatus={
@@ -122,6 +138,7 @@ function Shell() {
         {route.name === "about" && <AboutView />}
       </main>
       <AppEditorDialog />
+      <UpdateDialog />
     </div>
   );
 }
@@ -136,7 +153,9 @@ export function App() {
           </div>
         )}
       >
-        <Shell />
+        <UpdateProvider>
+          <Shell />
+        </UpdateProvider>
       </StoreProvider>
     </ToastProvider>
   );

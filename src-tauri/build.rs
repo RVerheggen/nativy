@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "app_data_paths",
     "reset_app_data",
     "read_icon_preview",
+    "app_changelog",
 ];
 
 fn main() {

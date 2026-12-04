@@ -13,6 +13,13 @@ export type Unlisten = () => void;
 
 export type FileFilter = { name: string; extensions: string[] };
 
+/** A newer Nativy release found by the updater. */
+export interface UpdateInfo {
+  version: string;
+  currentVersion: string;
+  date: string | null;
+}
+
 /** Everything the UI needs from the host. Implemented by the Tauri bridge
  *  and by an in-browser mock, so the UI also runs in plain Vite. */
 export interface Backend {
@@ -45,6 +52,15 @@ export interface Backend {
   setWindowTheme(theme: "light" | "dark" | null): Promise<void>;
   onBuildLog(cb: (e: BuildLogEvent) => void): Promise<Unlisten>;
   onBuildFinished(cb: (e: BuildFinishedEvent) => void): Promise<Unlisten>;
+  /** Ask the release feed for a newer version. */
+  checkForUpdate(): Promise<UpdateInfo | null>;
+  /** Download and verify the update found by the last check, then install
+   *  it and restart. `percent` is null while the size is unknown. */
+  installUpdate(onProgress: (percent: number | null, phase: "download" | "install") => void): Promise<void>;
+  /** CHANGELOG.md as published with `version`. */
+  appChangelog(version: string): Promise<string>;
+  /** Raise and focus the main window (after an update restart). */
+  bringToFront(): Promise<void>;
 }
 
 export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

@@ -349,6 +349,26 @@ export function createMockBackend(): Backend {
       doneListeners.add(cb);
       return () => doneListeners.delete(cb);
     },
+    // ?update simulates a newer release; ?update=fail makes installing fail.
+    async checkForUpdate() {
+      await delay(600);
+      return params.has("update") ? { version: "0.3.0", currentVersion: "0.1.0", date: "2026-12-04" } : null;
+    },
+    async installUpdate(onProgress) {
+      for (let p = 0; p <= 100; p += 5) {
+        onProgress(p, "download");
+        await delay(80);
+      }
+      if (params.get("update") === "fail") throw new Error("The download's signature did not match (simulated).");
+      onProgress(100, "install");
+      await delay(800);
+      window.location.search = "";
+    },
+    async appChangelog() {
+      await delay(400);
+      return MOCK_CHANGELOG;
+    },
+    async bringToFront() {},
   };
   return backend;
 }
@@ -380,3 +400,33 @@ function pickViaInput(extensions: string[], multiple: boolean): Promise<string[]
     input.click();
   });
 }
+
+const MOCK_CHANGELOG = `# Changelog
+
+## Unreleased
+
+### Added
+- Not shown: unreleased.
+
+## 0.3.0 (2026-12-04)
+
+### Added
+- Apps can open in a **new window** from the menu.
+- Search also matches an app's address.
+
+### Fixed
+- The build log keeps its place while you scroll.
+
+### Releases
+- Not shown: developer-only.
+
+## 0.2.0 (2026-11-20)
+
+### Changed
+- Faster first build: the compile cache is shared between apps.
+
+## 0.1.0 (2026-11-01)
+
+### Added
+- First release.
+`;

@@ -3,10 +3,15 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import type { Backend } from "./backend";
 import type { BuildFinishedEvent, BuildLogEvent } from "./types";
 
 export function createTauriBackend(): Backend {
+  // The update found by the last check; installUpdate acts on it.
+  let pending: Update | null = null;
+
   return {
     kind: "tauri",
     getSnapshot: () => invoke("get_snapshot"),
@@ -43,6 +48,37 @@ export function createTauriBackend(): Backend {
     },
     openUrl: (url) => openUrl(url),
     setWindowTheme: (theme) => getCurrentWindow().setTheme(theme),
+    async checkForUpdate() {
+      const update = await check({ timeout: 30_000 });
+      if (pending && pending !== update) void pending.close().catch(() => {});
+      pending = update;
+      return update ? { version: update.version, currentVersion: update.currentVersion, date: update.date ?? null } : null;
+    },
+    async installUpdate(onProgress) {
+      if (!pending) throw new Error("Check for updates first.");
+      let total = 0;
+      let done = 0;
+      // Download and verify the signature first: if either fails, the
+      // running app is untouched.
+      await pending.download((e) => {
+        if (e.event === "Started") total = e.data.contentLength ?? 0;
+        if (e.event === "Progress") done += e.data.chunkLength;
+        onProgress(total ? Math.min(100, (done / total) * 100) : null, "download");
+      });
+      onProgress(100, "install");
+      await pending.install();
+      // On Windows the installer restarts the app itself; elsewhere we do.
+      await relaunch();
+    },
+    appChangelog: (version) => invoke("app_changelog", { version }),
+    async bringToFront() {
+      const w = getCurrentWindow();
+      await w.unminimize();
+      await w.show();
+      await w.setAlwaysOnTop(true);
+      await w.setFocus();
+      setTimeout(() => void w.setAlwaysOnTop(false).catch(() => {}), 400);
+    },
     onBuildLog: (cb) => listen<BuildLogEvent>("build://log", (e) => cb(e.payload)),
     onBuildFinished: (cb) => listen<BuildFinishedEvent>("build://finished", (e) => cb(e.payload)),
   };

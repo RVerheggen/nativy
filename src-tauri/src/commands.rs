@@ -350,3 +350,31 @@ pub fn read_icon_preview(path: String) -> AppResult<String> {
     };
     Ok(format!("data:{mime};base64,{}", util::base64(&std::fs::read(p)?)))
 }
+
+/// GitHub repository the app updates from (see `plugins.updater` in
+/// tauri.conf.json).
+const APP_REPO: &str = "RVerheggen/nativy";
+
+/// CHANGELOG.md as tagged for `version`, so the "what's new" list matches the
+/// update being installed. Fetched here rather than in the webview, so the
+/// CSP stays closed to the network.
+#[tauri::command]
+pub async fn app_changelog(version: String) -> AppResult<String> {
+    if version.is_empty() || version.len() > 32 || !version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return Err(AppError::new("INVALID_INPUT", format!("Invalid version: {version}")));
+    }
+    // reqwest is built without a TLS provider; install the same one the
+    // updater plugin installs before its own requests.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    let url = format!("https://raw.githubusercontent.com/{APP_REPO}/v{version}/CHANGELOG.md");
+    let fail = |e: reqwest::Error| AppError::new("NETWORK", format!("Could not load the changelog: {e}"));
+    let client = reqwest::Client::builder()
+        .user_agent(concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(fail)?;
+    client.get(&url).send().await.and_then(|r| r.error_for_status()).map_err(fail)?.text().await.map_err(fail)
+}

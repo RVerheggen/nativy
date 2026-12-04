@@ -51,7 +51,7 @@ Requirements: Node.js 22.12+, Rust (stable), and Tauri's [platform prerequisites
 
 ```sh
 npm install
-npm run dev          # UI only, in the browser, with a mock backend (?empty, ?reset)
+npm run dev          # UI only, in the browser, with a mock backend (?empty, ?reset, ?update)
 npm run app:dev      # the real desktop app
 npm run typecheck
 npm run build        # frontend
@@ -72,6 +72,7 @@ src/
   lib/options.ts       catalogue of per-app options, platform limits and warnings
   lib/validation.ts    client-side mirror of the Rust validation
   lib/backend.ts       backend interface; tauriBackend.ts and mockBackend.ts implement it
+  lib/updates.tsx      update checks and install; views/UpdateDialog.tsx shows what's new
 src-tauri/src/
   pake.rs              config writer, CLI resolution, process control, result parsing
   builder.rs           build orchestration, log streaming, notifications
@@ -79,12 +80,29 @@ src-tauri/src/
   envcheck.rs          pre-flight environment check
   appdata.rs           "reset app data"
   store.rs             JSON library with atomic writes
+  e2e.rs               end-to-end build test (ignored by default)
   commands.rs          Tauri commands (each granted explicitly in capabilities/main.json)
 ```
 
 ### Testing
 
 Development and manual testing happen on **Windows**. GitHub Actions builds and tests on `windows-latest`, `macos-latest` and `ubuntu-latest`. A green CI build on macOS or Linux means it compiles and packages. It does not mean those platforms were tested at runtime.
+
+An end-to-end test runs a real pake-cli build through the same code the app uses (validation, config file, process, log, result). It needs the build tools and network access and takes a few minutes, so it only runs when asked:
+
+```sh
+cd src-tauri && cargo test e2e -- --ignored --nocapture
+```
+
+## Releases and updates
+
+Installed copies update themselves from this repository's GitHub releases. Every update is checked against the public key in `tauri.conf.json` before it installs, and the update dialog shows the `CHANGELOG.md` sections since the installed version.
+
+1. Bump the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json`, and rename `## Unreleased` in `CHANGELOG.md` to `## x.y.z (date)`. Notes under `### Releases`, `### Development` or `### Internal` are hidden from users.
+2. Push to `main`, then run **Actions → Release → Run workflow**. It builds Windows, macOS (universal) and Linux, signs the updater files and uploads everything with `latest.json` to a **draft** release.
+3. Check the draft, then **Publish** it. Installed copies see the update on their next check. Don't push `v*` tags yourself: publishing creates them.
+
+The workflow needs two repository secrets, `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key backed up: without it, installed copies can never accept another update. Updater artifacts are only made by release builds (`--config src-tauri/tauri.release.conf.json`), so local builds and CI don't need the key.
 
 ## Attribution and licence
 

@@ -3,6 +3,8 @@
 mod appdata;
 mod builder;
 mod commands;
+#[cfg(test)]
+mod e2e;
 mod envcheck;
 mod error;
 mod models;
@@ -20,6 +22,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let paths = store::Paths::resolve(app.handle())?;
             let state = state::AppState::load(paths).map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
@@ -46,6 +50,7 @@ pub fn run() {
             commands::app_data_paths,
             commands::reset_app_data,
             commands::read_icon_preview,
+            commands::app_changelog,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Nativy");

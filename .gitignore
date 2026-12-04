@@ -5,3 +5,8 @@ src-tauri/gen/
 *.log
 .DS_Store
 Thumbs.db
+
+# Updater signing keys (kept outside the repo; never commit them)
+*.key
+*.key.pub
+*.key.password.txt

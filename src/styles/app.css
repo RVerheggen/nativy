@@ -148,13 +148,14 @@ a {
      box (Lucide icons carry 2px of inset). */
   padding: 0 0 var(--space-6) 13px;
 }
-.sidebar__lockup {
-  height: 28px;
-  width: auto;
+.brand-lockup,
+.brand-symbol {
+  display: block;
+  flex: none;
 }
-.sidebar__symbol {
-  width: 26px;
-  height: 26px;
+.brand-lockup__word {
+  color: var(--color-brand-wordmark);
+  fill: currentColor;
 }
 .sidebar__toggle {
   flex: none;
@@ -603,7 +604,7 @@ a {
   color: var(--color-subtle);
   pointer-events: none;
 }
-.input-group .input {
+.input-group__icon ~ .input {
   padding-left: 32px;
 }
 .input-group__suffix {
@@ -1290,12 +1291,27 @@ a {
   font-size: var(--text-xs);
   color: var(--color-muted);
 }
+/* Two columns: number fields, dropdowns and short text pair up; switches,
+   lists and long text take the full row. */
 .disclosure__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-2) var(--space-4) var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-5);
+  padding: var(--space-1) var(--space-4) var(--space-4) 44px;
   animation: fade-in var(--dur-dropdown) var(--ease-out);
+}
+.disclosure__body > * {
+  grid-column: 1 / -1;
+}
+.disclosure__body > .opt--half {
+  grid-column: auto;
+}
+@media (max-width: 640px) {
+  .disclosure__body {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: var(--space-4);
+  }
 }
 
 .option-row {
@@ -1659,9 +1675,6 @@ a {
   align-items: flex-start;
   gap: var(--space-3);
   margin-bottom: var(--space-8);
-}
-.about-hero img {
-  height: 40px;
 }
 
 .kbd {

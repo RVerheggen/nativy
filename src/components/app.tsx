@@ -22,12 +22,11 @@ import {
   Trash2,
 } from "lucide-react";
 import symbolUrl from "../assets/brand/nativy-symbol.svg";
-import lockupLight from "../assets/brand/nativy-lockup-light.svg";
-import lockupDark from "../assets/brand/nativy-lockup-dark.svg";
 import type { AppEntry, AppStatus } from "../lib/types";
 import { displayUrl } from "../lib/format";
 import { Badge, IconButton, Kbd, type BadgeTone } from "./controls";
 import { DropdownMenu, type MenuItem } from "./overlays";
+import { BrandLockup, BrandSymbol } from "./brand";
 
 /** Stable tint for an app without an icon, derived from its name. */
 export function iconTint(name: string): number {
@@ -260,14 +259,7 @@ export function Sidebar({
   return (
     <nav className={`sidebar${collapsed ? " sidebar--collapsed" : ""}`} aria-label="Main">
       <div className="sidebar__brand">
-        {collapsed ? (
-          <img className="sidebar__symbol" src={symbolUrl} alt="Nativy" />
-        ) : (
-          <>
-            <img className="sidebar__lockup only-light" src={lockupLight} alt="Nativy" />
-            <img className="sidebar__lockup only-dark" src={lockupDark} alt="Nativy" />
-          </>
-        )}
+        {collapsed ? <BrandSymbol size={26} /> : <BrandLockup height={28} />}
         <IconButton
           label={toggleLabel}
           size="sm"

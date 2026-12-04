@@ -17,7 +17,7 @@ import {
   type FieldMessage,
 } from "../components/controls";
 import { Dialog } from "../components/overlays";
-import { GROUPS, OPTIONS, changedCount, optionsByGroup, platformBadge, type GroupId, type OptionDef } from "../lib/options";
+import { GROUPS, OPTIONS, changedCount, isHalfWidth, optionsByGroup, platformBadge, type GroupId, type OptionDef } from "../lib/options";
 import { useStore } from "../lib/store";
 import { suggestName } from "../lib/format";
 import { checkInput } from "../lib/validation";
@@ -383,7 +383,9 @@ export function AppEditorDialog() {
                       <ContentEditor form={form} setField={setField} messagesFor={messagesFor} />
                     )}
                     {basic.map((def) => (
-                      <OptionControl key={def.key} def={def} os={os} options={form.options} setOption={setOption} messages={messagesFor(def.key)} onBlur={() => touch(def.key)} backend={backend} />
+                      <div key={def.key} className={isHalfWidth(def) ? "opt opt--half" : "opt"}>
+                        <OptionControl def={def} os={os} options={form.options} setOption={setOption} messages={messagesFor(def.key)} onBlur={() => touch(def.key)} backend={backend} />
+                      </div>
                     ))}
                     {adv.length > 0 && (
                       <>
@@ -406,7 +408,9 @@ export function AppEditorDialog() {
                         </Button>
                         {showAdv &&
                           adv.map((def) => (
-                            <OptionControl key={def.key} def={def} os={os} options={form.options} setOption={setOption} messages={messagesFor(def.key)} onBlur={() => touch(def.key)} backend={backend} />
+                            <div key={def.key} className={isHalfWidth(def) ? "opt opt--half" : "opt"}>
+                              <OptionControl def={def} os={os} options={form.options} setOption={setOption} messages={messagesFor(def.key)} onBlur={() => touch(def.key)} backend={backend} />
+                            </div>
                           ))}
                       </>
                     )}
@@ -562,7 +566,7 @@ function OptionControl({
     case "number":
       return (
         <Field label={def.label} htmlFor={id} help={hasHelp ? help : undefined} badge={badge} messages={messages}>
-          <div className="input-group input-group--suffix" style={{ maxWidth: 200 }}>
+          <div className="input-group input-group--suffix">
             <Input
               id={id}
               type="number"

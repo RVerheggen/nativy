@@ -43,10 +43,15 @@ export type OptionDef =
   | (Base & { kind: "bool" })
   | (Base & { kind: "tri"; trueLabel: string; falseLabel: string; defaultLabel: (os: OS) => string })
   | (Base & { kind: "number"; min: number; max: number; step?: number; unit?: string; zeroLabel?: string })
-  | (Base & { kind: "text"; placeholder?: string; mono?: boolean })
+  | (Base & { kind: "text"; placeholder?: string; mono?: boolean; /** Fits half a row. */ short?: boolean })
   | (Base & { kind: "select"; choices: (os: OS) => { value: string; label: string }[] })
   | (Base & { kind: "files"; extensions: string[] })
   | (Base & { kind: "folder"; placeholder?: string });
+
+/** Number fields, dropdowns and short text share a row in the editor. */
+export function isHalfWidth(def: OptionDef): boolean {
+  return def.kind === "number" || def.kind === "select" || def.kind === "tri" || (def.kind === "text" && Boolean(def.short));
+}
 
 export const PLATFORM_LABEL: Record<OS, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
@@ -102,7 +107,7 @@ export const OPTIONS: OptionDef[] = [
   },
   { key: "minHeight", label: "Minimum height", group: "window", kind: "number", min: 0, max: 10000, unit: "px", zeroLabel: "No minimum" },
   { key: "zoom", label: "Initial zoom", group: "window", kind: "number", min: 50, max: 200, step: 10, unit: "%", help: "Users can still zoom with Ctrl/⌘ + and −." },
-  { key: "title", label: "Window title", group: "window", kind: "text", placeholder: "Same as the app name" },
+  { key: "title", label: "Window title", group: "window", kind: "text", short: true, placeholder: "Same as the app name" },
   { key: "maximize", label: "Maximize on start", group: "window", kind: "bool" },
   { key: "fullscreen", label: "Fullscreen on start", group: "window", kind: "bool", help: "Linux: secondary windows do not open fullscreen." },
   { key: "alwaysOnTop", label: "Always on top", group: "window", kind: "bool" },
@@ -132,7 +137,7 @@ export const OPTIONS: OptionDef[] = [
     help: "On Windows and Linux, hiding needs the tray icon or an activation shortcut to bring the app back.",
   },
   {
-    key: "activationShortcut", label: "Activation shortcut", group: "behaviour", kind: "text", mono: true,
+    key: "activationShortcut", label: "Activation shortcut", group: "behaviour", kind: "text", mono: true, short: true,
     placeholder: "e.g. CmdOrCtrl+Shift+K", help: "A global shortcut that shows or hides the app. Unreliable on Wayland.",
   },
   {
@@ -212,7 +217,7 @@ export const OPTIONS: OptionDef[] = [
   },
 
   // Packaging
-  { key: "appVersion", label: "Version", group: "packaging", kind: "text", mono: true, placeholder: "1.0.0" },
+  { key: "appVersion", label: "Version", group: "packaging", kind: "text", mono: true, short: true, placeholder: "1.0.0" },
   { key: "targets", label: "Format", group: "packaging", kind: "select", choices: targetChoices },
   {
     key: "installerLanguage", label: "Installer language", group: "packaging", kind: "select", platforms: ["windows"],

@@ -1,10 +1,9 @@
 import { ExternalLink } from "lucide-react";
-import lockupLight from "../assets/brand/nativy-lockup-light.svg";
-import lockupDark from "../assets/brand/nativy-lockup-dark.svg";
 import { Button, Card } from "../components/controls";
 import { useStore } from "../lib/store";
 import { PLATFORM_LIMITS } from "../lib/options";
 import { ShortcutHint } from "../components/app";
+import { BrandLockup } from "../components/brand";
 import { modKey } from "../lib/format";
 
 export function AboutView() {
@@ -19,8 +18,7 @@ export function AboutView() {
   return (
     <div className="page">
       <div className="about-hero">
-        <img className="only-light" src={lockupLight} alt="nativy" />
-        <img className="only-dark" src={lockupDark} alt="nativy" />
+        <BrandLockup height={40} />
         <p className="muted">From web to native. Version {snapshot.version}.</p>
       </div>
 

@@ -247,6 +247,9 @@ fn finish(
         }
     });
 
+    if let (true, Ok(app)) = (outcome.ok, &result) {
+        crate::appdata::sync_window_decorations(handle, app);
+    }
     state.end_build();
     if let Ok(app) = &result {
         let _ = handle.emit(EVENT_FINISHED, BuildFinishedEvent { app: app.clone(), ok: outcome.ok, cancelled });

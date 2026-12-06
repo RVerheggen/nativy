@@ -2,6 +2,11 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Fixed
+- Turning **Frameless window** on or off now takes effect when you rebuild an app you already used. The app remembered whether its window had a title bar and kept it, over the setting.
+
 ## 0.1.3 (2026-12-07)
 
 ### Added

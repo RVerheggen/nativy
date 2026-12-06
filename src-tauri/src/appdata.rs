@@ -77,3 +77,56 @@ pub fn reset(handle: &AppHandle, app: &AppEntry) -> Result<Vec<String>, String> 
     }
     Ok(removed)
 }
+
+/// Pake's apps save whether their window had a title bar (the window-state
+/// plugin's `decorated`) and put that back on the next start, over the
+/// app's own setting. So turning Frameless window on or off and rebuilding
+/// would change nothing for an app that already ran. Make the saved value
+/// match the setting; size and position stay as they were. Nativy calls
+/// this after a build and before it launches an app.
+pub fn sync_window_decorations(handle: &AppHandle, app: &AppEntry) {
+    let Ok(config) = handle.path().config_dir() else { return };
+    let file = config.join(&app.identifier).join(".window-state.json");
+    let Ok(text) = std::fs::read_to_string(&file) else { return };
+    // macOS ignores the option; its apps always keep their decorations.
+    let decorated = !(app.options.hide_window_decorations && std::env::consts::OS != "macos");
+    if let Some(fixed) = with_decorated(&text, decorated) {
+        let _ = crate::util::atomic_write(&file, fixed.as_bytes());
+    }
+}
+
+/// `text` with every saved window's `decorated` set to `decorated`, or
+/// `None` if nothing needs to change (or it isn't a window-state file).
+fn with_decorated(text: &str, decorated: bool) -> Option<String> {
+    let mut state: serde_json::Value = serde_json::from_str(text).ok()?;
+    let mut changed = false;
+    for window in state.as_object_mut()?.values_mut() {
+        if let Some(value) = window.get_mut("decorated") {
+            if value.as_bool() != Some(decorated) {
+                *value = serde_json::Value::Bool(decorated);
+                changed = true;
+            }
+        }
+    }
+    changed.then(|| serde_json::to_string_pretty(&state).ok()).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_decorated;
+
+    const SAVED: &str = r#"{"pake":{"width":1200,"height":780,"x":221,"y":401,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}"#;
+
+    #[test]
+    fn decorated_follows_the_setting() {
+        let fixed = with_decorated(SAVED, false).expect("changed");
+        let v: serde_json::Value = serde_json::from_str(&fixed).unwrap();
+        assert_eq!(v["pake"]["decorated"], false);
+        assert_eq!(v["pake"]["width"], 1200);
+        assert_eq!(v["pake"]["x"], 221);
+        // Already right, or not a window-state file: leave it alone.
+        assert_eq!(with_decorated(SAVED, true), None);
+        assert_eq!(with_decorated("not json", false), None);
+        assert_eq!(with_decorated("[1, 2]", false), None);
+    }
+}

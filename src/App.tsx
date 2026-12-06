@@ -12,6 +12,7 @@ import { AppEditorDialog } from "./views/AppEditorDialog";
 import { ApplicationsView } from "./views/ApplicationsView";
 import { SettingsView } from "./views/SettingsView";
 import { UpdateDialog } from "./views/UpdateDialog";
+import { QuitDialog } from "./views/QuitDialog";
 
 const SIDEBAR_KEY = "nativy.sidebar";
 
@@ -139,6 +140,7 @@ function Shell() {
       </main>
       <AppEditorDialog />
       <UpdateDialog />
+      <QuitDialog />
     </div>
   );
 }

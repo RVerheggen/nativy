@@ -169,9 +169,11 @@ fn finish(
     exit_code: Option<i32>,
 ) {
     let state = handle.state::<AppState>();
+    // The slot stays taken until the result is saved: quitting Nativy waits
+    // for that (see `end_build` below).
     let (cancelled, started_at) = state
         .active()
-        .take()
+        .as_ref()
         .map(|b| (b.cancelled.load(Ordering::SeqCst), b.started_at))
         .unwrap_or((false, 0));
     if cancelled {
@@ -235,6 +237,7 @@ fn finish(
         }
     });
 
+    state.end_build();
     let Ok(app) = result else { return };
     let _ = handle.emit(EVENT_FINISHED, BuildFinishedEvent { app: app.clone(), ok: outcome.ok, cancelled });
 
@@ -271,3 +274,22 @@ pub fn cancel(handle: &AppHandle) -> AppResult<()> {
     std::thread::spawn(move || util::kill_tree(pid));
     Ok(())
 }
+
+/// Stop the running build, if any, and wait until it has been cleaned up
+/// (process tree gone, lock and temp workspaces removed, result saved).
+/// Blocking: call it off the main thread. Returns false if that took longer
+/// than `timeout`.
+pub fn stop_and_wait(handle: &AppHandle, timeout: std::time::Duration) -> bool {
+    let state = handle.state::<AppState>();
+    let pid = state.active().as_ref().map(|b| {
+        b.cancelled.store(true, Ordering::SeqCst);
+        b.pid
+    });
+    if let Some(pid) = pid {
+        util::kill_tree(pid);
+    }
+    state.wait_until_idle(timeout)
+}
+
+/// Event asking the window to confirm quitting while a build runs.
+pub const EVENT_QUIT_REQUESTED: &str = "app://quit-requested";

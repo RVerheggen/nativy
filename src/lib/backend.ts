@@ -61,6 +61,11 @@ export interface Backend {
   appChangelog(version: string): Promise<string>;
   /** Raise and focus the main window (after an update restart). */
   bringToFront(): Promise<void>;
+  /** The user tried to close or quit Nativy while a build runs; Nativy
+   *  stayed open and asks first. */
+  onQuitRequested(cb: () => void): Promise<Unlisten>;
+  /** Stop the running build properly, then quit Nativy. */
+  quitApp(): Promise<void>;
 }
 
 export const isTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;

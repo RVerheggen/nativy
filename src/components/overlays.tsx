@@ -104,6 +104,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
+  cancelLabel = "Cancel",
   destructive,
   busy,
   onConfirm,
@@ -113,6 +114,7 @@ export function ConfirmDialog({
   title: string;
   children: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
   onConfirm: () => void;
@@ -127,8 +129,8 @@ export function ConfirmDialog({
       footer={
         <>
           <span className="dialog__footer-left" />
-          <Button variant="ghost" onClick={onClose} data-autofocus>
-            Cancel
+          <Button variant="ghost" onClick={onClose} disabled={busy} data-autofocus>
+            {cancelLabel}
           </Button>
           <Button variant={destructive ? "danger" : "primary"} loading={busy} onClick={onConfirm}>
             {confirmLabel}

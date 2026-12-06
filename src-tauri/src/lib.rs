@@ -14,7 +14,8 @@ mod store;
 mod util;
 mod validate;
 
-use tauri::Manager;
+use std::sync::atomic::Ordering;
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -51,7 +52,38 @@ pub fn run() {
             commands::reset_app_data,
             commands::read_icon_preview,
             commands::app_changelog,
+            commands::quit_app,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Nativy");
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if must_confirm_quit(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.emit(builder::EVENT_QUIT_REQUESTED, ());
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building Nativy")
+        .run(|handle, event| {
+            // ⌘Q on macOS and other exits that don't close the window first.
+            // `code` is set for Nativy's own exits (quit_app, update restart).
+            if let RunEvent::ExitRequested { code: None, api, .. } = event {
+                if must_confirm_quit(handle) {
+                    api.prevent_exit();
+                    if let Some(w) = handle.get_webview_window("main") {
+                        let _ = w.unminimize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                    let _ = handle.emit(builder::EVENT_QUIT_REQUESTED, ());
+                }
+            }
+        });
+}
+
+/// Quitting during a build needs the user's confirmation, because it stops
+/// the build. `quit_app` sets `quitting` once they confirmed.
+fn must_confirm_quit(handle: &tauri::AppHandle) -> bool {
+    let state = handle.state::<state::AppState>();
+    !state.quitting.load(Ordering::SeqCst) && state.any_building()
 }

@@ -369,6 +369,18 @@ export function createMockBackend(): Backend {
       return MOCK_CHANGELOG;
     },
     async bringToFront() {},
+    // Simulate closing the window during a build with
+    // window.dispatchEvent(new Event("nativy:quit-requested")).
+    async onQuitRequested(cb): Promise<Unlisten> {
+      const listener = () => cb();
+      window.addEventListener("nativy:quit-requested", listener);
+      return () => window.removeEventListener("nativy:quit-requested", listener);
+    },
+    async quitApp() {
+      if (building) await backend.cancelBuild();
+      await delay(900);
+      document.body.textContent = "Nativy quit (simulated). Reload to start again.";
+    },
   };
   return backend;
 }

@@ -4,6 +4,11 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 
 ## Unreleased
 
+## 0.1.1 (2026-12-06)
+
+### Changed
+- Closing or quitting Nativy while an app is building now asks first: **Keep building**, or **Stop and quit**. Stopping cleans up the unfinished build (its processes, the build lock and temporary files) before Nativy closes, so the next build starts cleanly.
+
 ## 0.1.0 (2026-12-06)
 
 ### Added

@@ -81,5 +81,7 @@ export function createTauriBackend(): Backend {
     },
     onBuildLog: (cb) => listen<BuildLogEvent>("build://log", (e) => cb(e.payload)),
     onBuildFinished: (cb) => listen<BuildFinishedEvent>("build://finished", (e) => cb(e.payload)),
+    onQuitRequested: (cb) => listen("app://quit-requested", () => cb()),
+    quitApp: () => invoke("quit_app"),
   };
 }

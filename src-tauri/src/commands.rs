@@ -14,7 +14,7 @@ use crate::store;
 use crate::util;
 use crate::validate;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 const OS: &str = std::env::consts::OS;
 
@@ -181,6 +181,26 @@ pub fn build_app(handle: AppHandle, id: String) -> AppResult<AppEntry> {
 #[tauri::command]
 pub fn cancel_build(handle: AppHandle) -> AppResult<()> {
     builder::cancel(&handle)
+}
+
+/// Quit Nativy after the user confirmed it during a build: stop the build
+/// properly (process tree, lock, temp workspaces, saved result), then exit.
+#[tauri::command]
+pub async fn quit_app(handle: AppHandle) -> AppResult<()> {
+    handle.state::<AppState>().quitting.store(true, std::sync::atomic::Ordering::SeqCst);
+    let h = handle.clone();
+    let stopped = tauri::async_runtime::spawn_blocking(move || {
+        builder::stop_and_wait(&h, std::time::Duration::from_secs(15))
+    })
+    .await
+    .unwrap_or(false);
+    if !stopped {
+        // Exit anyway; the next start marks the build as interrupted and the
+        // environment check offers to remove a stale lock.
+        eprintln!("[nativy] The build did not stop in time; quitting anyway.");
+    }
+    handle.exit(0);
+    Ok(())
 }
 
 /// The executable to launch: the `.app` bundle on macOS when there is one,

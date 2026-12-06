@@ -26,7 +26,7 @@ Nativy covers the gaps the [feature audit](FEATURE_AUDIT.md) found. [FEATURES.md
 | Outputs | Each build gets its own folder. Pake writes `<name>.<ext>` into the working directory and overwrites silently. |
 | Cache | `CARGO_TARGET_DIR` points to Nativy's cache folder instead of the npm package. |
 | Results | Reads the single JSON line from stdout and streams stderr as the build log. Handles exit codes 2, 3, 4 and 1. |
-| Cancel | Kills the whole process tree (`taskkill /T /F` on Windows, the process group elsewhere), then removes the stale `.pake-build.lock` and Pake's temporary workspaces. |
+| Cancel | Kills the whole process tree (`taskkill /T /F` on Windows, the process group elsewhere), then removes the stale `.pake-build.lock` and Pake's temporary workspaces. Closing Nativy during a build asks first, then cancels the same way before it quits. |
 | Validation | Checks the app name, version (MSI rules), proxy scheme (http/socks5), global shortcut, safe domains and internal-URL regex (compiled with Node, as the app does). Checks happen before a build. |
 | Profiles | Keeps app names unique, because pake-cli shares a browser profile between apps of the same name on Windows and Linux. |
 

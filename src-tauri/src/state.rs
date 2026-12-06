@@ -4,7 +4,8 @@ use crate::error::{AppError, AppResult};
 use crate::models::{AppEntry, AppStatus, BuildFailure, Library};
 use crate::store::{self, Paths};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
 pub struct ActiveBuild {
     pub app_id: String,
@@ -19,6 +20,11 @@ pub struct AppState {
     /// At most one build runs at a time: builds share the cargo cache, and
     /// pake-cli serialises on its lock anyway.
     pub active: Mutex<Option<ActiveBuild>>,
+    /// Signalled when a build has fully finished (result saved, cleanup done).
+    build_ended: Condvar,
+    /// Set once the user confirmed quitting during a build, so the close and
+    /// exit hooks let it through.
+    pub quitting: AtomicBool,
 }
 
 impl AppState {
@@ -42,7 +48,13 @@ impl AppState {
         if changed {
             store::save(&paths, &library)?;
         }
-        Ok(Self { paths, library: Mutex::new(library), active: Mutex::new(None) })
+        Ok(Self {
+            paths,
+            library: Mutex::new(library),
+            active: Mutex::new(None),
+            build_ended: Condvar::new(),
+            quitting: AtomicBool::new(false),
+        })
     }
 
     pub fn lib(&self) -> MutexGuard<'_, Library> {
@@ -65,6 +77,27 @@ impl AppState {
         let updated = app.clone();
         store::save(&self.paths, &lib)?;
         Ok(updated)
+    }
+
+    /// Whether any build is running.
+    pub fn any_building(&self) -> bool {
+        self.active().is_some()
+    }
+
+    /// Release the build slot and wake anyone waiting for it.
+    pub fn end_build(&self) {
+        *self.active() = None;
+        self.build_ended.notify_all();
+    }
+
+    /// Wait until no build is running. Returns false on timeout.
+    pub fn wait_until_idle(&self, timeout: Duration) -> bool {
+        let guard = self.active();
+        let (guard, _) = self
+            .build_ended
+            .wait_timeout_while(guard, timeout, |a| a.is_some())
+            .unwrap_or_else(|p| p.into_inner());
+        guard.is_none()
     }
 
     pub fn is_building(&self, id: &str) -> bool {

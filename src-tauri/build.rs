@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "reset_app_data",
     "read_icon_preview",
     "app_changelog",
+    "quit_app",
 ];
 
 fn main() {

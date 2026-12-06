@@ -55,6 +55,7 @@
     "allow-delete-app",
     "allow-build-app",
     "allow-cancel-build",
+    "allow-quit-app",
     "allow-launch-app",
     "allow-reveal-app",
     "allow-reveal-path",

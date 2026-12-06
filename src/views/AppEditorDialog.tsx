@@ -46,7 +46,11 @@ const ICON_FILTER = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"
 /** The host of a web address, without "www.", or null if it isn't one. */
 function hostOf(raw: string): string | null {
   const n = normalizeWebUrl(raw);
-  return "url" in n ? new URL(n.url).hostname.replace(/^www[.]/, "") : null;
+  if (!("url" in n)) return null;
+  const host = new URL(n.url).hostname;
+  // "tweakers" while typing "tweakers.net" isn't an address yet.
+  if (!host.includes(".") && !host.includes(":") && host !== "localhost") return null;
+  return host.replace(/^www[.]/, "");
 }
 
 /** The site icon lookup for the address in the form. */

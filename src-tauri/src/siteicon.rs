@@ -67,8 +67,15 @@ pub async fn fetch(page: &str, dest_dir: &Path) -> AppResult<SiteIcon> {
 
     let mut candidates = Vec::new();
     let mut base = page_url.clone();
+    let mut page_read = false;
     match get(&client, &page_url, PAGE_CAP, true).await {
+        // A consent wall or sign-in page on another site: its icon (a cookie,
+        // a padlock) is not this site's.
+        Ok((final_url, _)) if !same_site(&final_url, &page_url) => {
+            eprintln!("[nativy] site icon: {page_url} led to {final_url}; using the site's own files instead.");
+        }
         Ok((final_url, body)) => {
+            page_read = true;
             base = final_url;
             let html = String::from_utf8_lossy(&body);
             for attrs in tags(&html, "link") {
@@ -85,7 +92,20 @@ pub async fn fetch(page: &str, dest_dir: &Path) -> AppResult<SiteIcon> {
         }
         Err(e) => eprintln!("[nativy] site icon: could not load {page_url}: {e}"),
     }
-    candidates.push(Candidate { href: "/favicon.ico".into(), declared: 1 });
+    if !page_read {
+        // Without the page, try where manifests usually are.
+        for path in ["/manifest.json", "/site.webmanifest"] {
+            if let Ok(url) = page_url.join(path) {
+                candidates.extend(manifest_icons(&client, &url).await);
+            }
+        }
+    }
+    // Where browsers look by convention, on the address the user gave.
+    for (path, declared) in [("/apple-touch-icon.png", 180), ("/favicon.ico", 1)] {
+        if let Ok(url) = page_url.join(path) {
+            candidates.push(Candidate { href: url.into(), declared });
+        }
+    }
     candidates.sort_by(|a, b| b.declared.cmp(&a.declared));
 
     let mut best: Option<(u32, Icon)> = None;
@@ -204,6 +224,27 @@ fn declared_size(sizes: &str, kind: &str, href: &str) -> Option<u32> {
         .split_whitespace()
         .filter_map(|s| s.to_ascii_lowercase().split('x').next().and_then(|w| w.parse::<u32>().ok()))
         .max()
+}
+
+/// Whether two addresses belong to the same site: "www.tweakers.net" and
+/// "tweakers.net" do, "myprivacy.dpgmedia.nl" doesn't. Without the public
+/// suffix list, a common second level under a country code (co.uk, com.au)
+/// counts as part of the suffix.
+fn same_site(a: &Url, b: &Url) -> bool {
+    fn site(url: &Url) -> String {
+        let host = url.host_str().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase();
+        if host.parse::<std::net::IpAddr>().is_ok() || host.starts_with('[') {
+            return host;
+        }
+        let labels: Vec<&str> = host.split('.').collect();
+        let n = labels.len();
+        let country_second_level = n >= 3
+            && labels[n - 1].len() == 2
+            && ["co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go"].contains(&labels[n - 2]);
+        let keep = if country_second_level { 3 } else { 2 };
+        labels[n.saturating_sub(keep)..].join(".")
+    }
+    site(a) == site(b)
 }
 
 fn resolve(base: &Url, href: &str) -> Option<Url> {
@@ -420,12 +461,23 @@ mod tests {
     #[ignore = "fetches icons from real websites"]
     fn live_site_icons() {
         let dir = std::env::temp_dir().join(format!("nativy-site-icons-{}", util::now_ms()));
-        for site in ["https://www.youtube.com/", "https://github.com/", "https://www.wikipedia.org/", "https://example.com/"] {
+        for site in ["https://www.youtube.com/", "https://github.com/", "https://www.wikipedia.org/", "https://tweakers.net/", "https://example.com/"] {
             match tauri::async_runtime::block_on(fetch(site, &dir)) {
                 Ok(icon) => println!("{site}: {} {:?} from {}", icon.path, icon.size, icon.host),
                 Err(e) => println!("{site}: {} ({})", e.message, e.code),
             }
         }
+    }
+
+    #[test]
+    fn same_site_ignores_subdomains_only() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        assert!(same_site(&u("https://www.tweakers.net/"), &u("https://tweakers.net/x")));
+        assert!(!same_site(&u("https://myprivacy.dpgmedia.nl/consent"), &u("https://tweakers.net/")));
+        assert!(same_site(&u("https://news.bbc.co.uk/"), &u("https://www.bbc.co.uk/")));
+        assert!(!same_site(&u("https://bbc.co.uk/"), &u("https://itv.co.uk/")));
+        assert!(same_site(&u("https://www.nos.nl/"), &u("https://nos.nl/")));
+        assert!(same_site(&u("http://127.0.0.1:8080/"), &u("http://127.0.0.1/")));
     }
 
     #[test]

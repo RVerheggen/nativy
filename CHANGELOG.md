@@ -4,6 +4,8 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 
 ## Unreleased
 
+## 0.1.2 (2026-12-06)
+
 ### Changed
 - The Windows installer shows Nativy's icon, and Windows lists Nativy as the publisher.
 

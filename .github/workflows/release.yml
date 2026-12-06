@@ -38,11 +38,13 @@ jobs:
             bash .github/scripts/release-notes.sh "${{ steps.version.outputs.version }}"
             echo "END_OF_RELEASE_NOTES"
           } >> "$GITHUB_OUTPUT"
-      - name: Signing key is configured
+      - name: Signing secrets are configured
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          MACOS_CERT: ${{ secrets.MACOS_CERTIFICATE }}
         run: |
           [[ -n "$KEY" ]] || { echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret (see README, Releases)."; exit 1; }
+          [[ -n "$MACOS_CERT" ]] || { echo "::error::Add the MACOS_CERTIFICATE secret (see README, Releases)."; exit 1; }
 
   build:
     needs: preflight
@@ -91,6 +93,14 @@ jobs:
         working-directory: src-tauri
         run: cargo test --locked
 
+      - name: macOS signing certificate
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          REQUIRED: "true"
+        run: bash .github/scripts/macos-signing.sh
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -104,3 +114,7 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+
+      - name: Check the macOS signature
+        if: runner.os == 'macOS'
+        run: bash .github/scripts/macos-verify.sh src-tauri/target/universal-apple-darwin/release/bundle/macos/Nativy.app

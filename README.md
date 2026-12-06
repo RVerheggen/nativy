@@ -102,7 +102,16 @@ Installed copies update themselves from this repository's GitHub releases. Every
 2. Push to `main`, then run **Actions → Release → Run workflow**. It builds Windows, macOS (universal) and Linux, signs the updater files and uploads everything with `latest.json` to a **draft** release.
 3. Check the draft, then **Publish** it. Installed copies see the update on their next check. Don't push `v*` tags yourself: publishing creates them.
 
-The workflow needs two repository secrets, `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the private key backed up: without it, installed copies can never accept another update. Updater artifacts are only made by release builds (`--config src-tauri/tauri.release.conf.json`), so local builds and CI don't need the key.
+The workflow needs these repository secrets:
+
+| Secret | What it is |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The updater key. Installed copies only accept updates signed with it. |
+| `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD` | A self-signed code signing certificate ("Nativy Code Signing", base64 `.p12`). |
+
+Keep both backed up. Without the updater key, installed copies can never accept another update. Without the same certificate, macOS treats the next build as a different app. Updater artifacts are only made by release builds (`--config src-tauri/tauri.release.conf.json`), so local builds and CI don't need the updater key.
+
+**macOS signing.** The macOS app is signed with the self-signed certificate (`.github/scripts/macos-signing.sh`), so every build has the same identity: macOS keeps its keychain items and privacy permissions across updates and reinstalls. It is not notarized, so Gatekeeper still warns on first open; that needs an Apple Developer ID. Tauri's own certificate import only accepts Apple-issued certificates, which is why the script imports it and passes the name in `APPLE_SIGNING_IDENTITY`. Both workflows check the signature afterwards (`macos-verify.sh`).
 
 ## Attribution and licence
 

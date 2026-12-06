@@ -2,7 +2,7 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.1.3 (2026-12-07)
 
 ### Added
 - Apps use the website's own icon when you don't pick an image. Nativy asks only the site itself, never a logo service, and ignores cookie-consent or sign-in pages on other sites that a site sends you to first. The editor shows the icon as soon as you enter the address, and **Use monogram** keeps the letter instead. Turn it off in Settings under **Use each site's own icon**.

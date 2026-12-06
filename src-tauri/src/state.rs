@@ -3,7 +3,8 @@
 use crate::error::{AppError, AppResult};
 use crate::models::{AppEntry, AppStatus, BuildFailure, Library};
 use crate::store::{self, Paths};
-use std::sync::atomic::AtomicBool;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -20,6 +21,10 @@ pub struct AppState {
     /// At most one build runs at a time: builds share the cargo cache, and
     /// pake-cli serialises on its lock anyway.
     pub active: Mutex<Option<ActiveBuild>>,
+    /// Apps waiting for their turn, in order. Not kept across restarts.
+    pub queue: Mutex<VecDeque<String>>,
+    /// Set while a task works through the queue, so only one does.
+    pub pumping: AtomicBool,
     /// Signalled when a build has fully finished (result saved, cleanup done).
     build_ended: Condvar,
     /// Set once the user confirmed quitting during a build, so the close and
@@ -52,6 +57,8 @@ impl AppState {
             paths,
             library: Mutex::new(library),
             active: Mutex::new(None),
+            queue: Mutex::new(VecDeque::new()),
+            pumping: AtomicBool::new(false),
             build_ended: Condvar::new(),
             quitting: AtomicBool::new(false),
         })
@@ -63,6 +70,23 @@ impl AppState {
 
     pub fn active(&self) -> MutexGuard<'_, Option<ActiveBuild>> {
         self.active.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn queue(&self) -> MutexGuard<'_, VecDeque<String>> {
+        self.queue.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn queued_ids(&self) -> Vec<String> {
+        self.queue().iter().cloned().collect()
+    }
+
+    pub fn is_queued(&self, id: &str) -> bool {
+        self.queue().iter().any(|q| q == id)
+    }
+
+    /// Whether a build runs or waits, which quitting would stop.
+    pub fn has_build_work(&self) -> bool {
+        self.any_building() || !self.queue().is_empty() || self.pumping.load(Ordering::SeqCst)
     }
 
     pub fn app(&self, id: &str) -> AppResult<AppEntry> {

@@ -120,12 +120,15 @@ function Shell() {
               className="sidebar__build"
               style={{ cursor: "pointer", textAlign: "left", color: "inherit" }}
               onClick={() => navigate({ name: "app", id: buildingApp.id })}
-              aria-label={`Building ${buildingApp.name}. Show progress.`}
+              aria-label={`Building ${buildingApp.name}${snapshot.queue.length ? `, ${snapshot.queue.length} waiting` : ""}. Show progress.`}
               title={collapsed ? `Building ${buildingApp.name}` : undefined}
             >
               <span className="row">
                 <Loader2 size={14} className="spin" style={{ color: "var(--color-primary)" }} aria-hidden />
-                <span className="sidebar__build-text truncate">Building {buildingApp.name}</span>
+                <span className="sidebar__build-text truncate">
+                  Building {buildingApp.name}
+                  {snapshot.queue.length > 0 && <span className="subtle"> · {snapshot.queue.length} waiting</span>}
+                </span>
               </span>
               <span className="progress" aria-hidden />
             </button>

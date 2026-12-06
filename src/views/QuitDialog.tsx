@@ -3,16 +3,17 @@ import { ConfirmDialog, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
 import { errorMessage } from "../lib/types";
 
-/** Asks before closing or quitting Nativy while a build runs. Rust keeps the
- *  window open and sends the request here; quitting stops the build
- *  properly before Nativy exits. */
+/** Asks before closing or quitting Nativy while a build runs or apps wait
+ *  to build. Rust keeps the window open and sends the request here;
+ *  quitting empties the queue and stops the build properly before Nativy
+ *  exits. */
 export function QuitDialog() {
   const { snapshot, backend } = useStore();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  // The app being stopped; set on confirm, so the dialog keeps saying the
-  // same thing after the build leaves the snapshot.
-  const [stopping, setStopping] = useState<string | null>(null);
+  // What is being stopped; set on confirm, so the dialog keeps saying the
+  // same thing after the build and queue leave the snapshot.
+  const [stopping, setStopping] = useState<{ name: string; waiting: number } | null>(null);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -28,10 +29,12 @@ export function QuitDialog() {
   }, [backend]);
 
   const buildingApp = snapshot.building ? snapshot.apps.find((a) => a.id === snapshot.building?.appId) : undefined;
-  const building = stopping ?? buildingApp?.name ?? null;
+  const waiting = stopping?.waiting ?? snapshot.queue.length;
+  // Name of the running build; "" when only queued apps wait.
+  const building = stopping?.name ?? buildingApp?.name ?? (waiting > 0 ? "" : null);
 
   const quit = async () => {
-    setStopping(buildingApp?.name ?? "");
+    setStopping({ name: buildingApp?.name ?? "", waiting: snapshot.queue.length });
     try {
       await backend.quitApp();
     } catch (e) {
@@ -56,8 +59,14 @@ export function QuitDialog() {
     >
       {building !== null ? (
         <p>
-          Quitting stops the build of <strong>{building || "this app"}</strong>. Nativy cleans up the
-          unfinished build before it closes; you can build the app again later.
+          Quitting stops the build of <strong>{building || "this app"}</strong>
+          {waiting > 0 && (
+            <>
+              {" "}
+              and cancels {waiting === 1 ? "the app" : `the ${waiting} apps`} waiting after it
+            </>
+          )}
+          . Nativy cleans up the unfinished build before it closes; you can build again later.
         </p>
       ) : (
         <p>The build has finished, so nothing is lost by quitting.</p>

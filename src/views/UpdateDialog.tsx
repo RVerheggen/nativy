@@ -101,7 +101,10 @@ export function UpdateDialog() {
       <div className="stack">
         {building && (
           <Callout tone="warning" icon={<AlertCircle size={15} />}>
-            {building.name} is building. Updating restarts Nativy, so finish or cancel the build first.
+            {building.name} is building
+            {snapshot.queue.length > 0 &&
+              ` and ${snapshot.queue.length === 1 ? "another app waits" : `${snapshot.queue.length} apps wait`}`}
+            . Updating restarts Nativy, so let the builds finish or cancel them first.
           </Callout>
         )}
         {install.phase === "error" && (

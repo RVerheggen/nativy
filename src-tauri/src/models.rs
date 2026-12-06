@@ -369,6 +369,8 @@ pub struct Snapshot {
     pub version: String,
     pub pake_version: String,
     pub building: Option<ActiveBuildInfo>,
+    /// Apps waiting to build, in order.
+    pub queue: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -384,6 +386,21 @@ pub struct BuildFinishedEvent {
     pub app: AppEntry,
     pub ok: bool,
     pub cancelled: bool,
+}
+
+/// A build began, also one that waited in the queue.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildStartedEvent {
+    pub app: AppEntry,
+    pub started_at: u64,
+}
+
+/// The apps waiting to build changed.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildQueueEvent {
+    pub queue: Vec<String>,
 }
 
 /// One problem found by validation. `field` names the input (`name`, `url`,

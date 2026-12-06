@@ -6,6 +6,7 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 
 ### Added
 - Apps use the website's own icon when you don't pick an image. Nativy asks only the site itself, never a logo service, and ignores cookie-consent or sign-in pages on other sites that a site sends you to first. The editor shows the icon as soon as you enter the address, and **Use monogram** keeps the letter instead. Turn it off in Settings under **Use each site's own icon**.
+- Builds queue up. Building an app while another builds puts it in line, marked **Queued**, and it starts by itself when its turn comes. **Remove from queue** takes it out again. Builds still run one at a time, because pake-cli builds inside its own install folder.
 
 ### Changed
 - An app without an icon now gets the same monogram in its window and taskbar as in Nativy, instead of a generic window symbol. Existing apps pick up their site's icon, or the monogram, the next time you build them.

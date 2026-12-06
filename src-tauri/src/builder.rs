@@ -2,8 +2,13 @@
 //! record the result, notify.
 
 use crate::error::{AppError, AppResult};
-use crate::models::{AppEntry, AppInput, AppStatus, BuildFinishedEvent, BuildLogEvent, BuildRecord, Settings};
+use crate::models::{
+    AppEntry, AppInput, AppStatus, BuildFailure, BuildFinishedEvent, BuildLogEvent, BuildQueueEvent, BuildRecord,
+    BuildStartedEvent, IconOrigin, Settings, SourceKind,
+};
 use crate::pake;
+use crate::siteicon;
+use crate::store;
 use crate::state::{ActiveBuild, AppState};
 use crate::util;
 use crate::validate;
@@ -17,6 +22,8 @@ use tauri_plugin_notification::NotificationExt;
 
 pub const EVENT_LOG: &str = "build://log";
 pub const EVENT_FINISHED: &str = "build://finished";
+pub const EVENT_STARTED: &str = "build://started";
+pub const EVENT_QUEUE: &str = "build://queue";
 
 pub fn input_from_entry(app: &AppEntry) -> AppInput {
     AppInput {
@@ -124,6 +131,8 @@ pub fn start(handle: &AppHandle, app_id: &str) -> AppResult<AppEntry> {
             command: command.clone(),
         });
     })?;
+
+    let _ = handle.emit(EVENT_STARTED, BuildStartedEvent { app: updated.clone(), started_at });
 
     let stderr = child.stderr.take();
     let stdout = child.stdout.take();
@@ -239,8 +248,13 @@ fn finish(
     });
 
     state.end_build();
+    if let Ok(app) = &result {
+        let _ = handle.emit(EVENT_FINISHED, BuildFinishedEvent { app: app.clone(), ok: outcome.ok, cancelled });
+    }
+    // Next in line, if any; after the event above, so the window sees this
+    // build end before the next one starts.
+    pump(handle);
     let Ok(app) = result else { return };
-    let _ = handle.emit(EVENT_FINISHED, BuildFinishedEvent { app: app.clone(), ok: outcome.ok, cancelled });
 
     let notify = state.lib().settings.notify_on_complete;
     let focused = handle
@@ -260,11 +274,18 @@ fn finish(
     }
 }
 
-pub fn cancel(handle: &AppHandle) -> AppResult<()> {
+/// Cancel `app_id`'s build: take it out of the queue, or stop it if it
+/// runs. Without an id, stop whatever runs.
+pub fn cancel(handle: &AppHandle, app_id: Option<&str>) -> AppResult<()> {
     let state = handle.state::<AppState>();
+    if let Some(id) = app_id {
+        if dequeue(handle, id) {
+            return Ok(());
+        }
+    }
     let pid = {
         let active = state.active();
-        let Some(build) = active.as_ref() else {
+        let Some(build) = active.as_ref().filter(|b| app_id.map_or(true, |id| b.app_id == id)) else {
             return Err(AppError::new("NOT_RUNNING", "No build is running."));
         };
         build.cancelled.store(true, Ordering::SeqCst);
@@ -282,6 +303,9 @@ pub fn cancel(handle: &AppHandle) -> AppResult<()> {
 /// than `timeout`.
 pub fn stop_and_wait(handle: &AppHandle, timeout: std::time::Duration) -> bool {
     let state = handle.state::<AppState>();
+    // Nothing waiting may start once this one stops.
+    state.queue().clear();
+    emit_queue(handle);
     let pid = state.active().as_ref().map(|b| {
         b.cancelled.store(true, Ordering::SeqCst);
         b.pid
@@ -301,3 +325,146 @@ pub fn log_note(handle: &AppHandle, app_id: &str, line: &str) {
 
 /// Event asking the window to confirm quitting while a build runs.
 pub const EVENT_QUIT_REQUESTED: &str = "app://quit-requested";
+
+/// Put an app in line to build. Builds run one at a time, since pake-cli
+/// writes each app's settings into its own install folder and all builds
+/// share one cargo cache. Returns false if it was already building or
+/// waiting.
+pub fn enqueue(handle: &AppHandle, app_id: &str) -> bool {
+    let state = handle.state::<AppState>();
+    {
+        let mut queue = state.queue();
+        if state.is_building(app_id) || queue.iter().any(|q| q == app_id) {
+            return false;
+        }
+        queue.push_back(app_id.to_string());
+    }
+    emit_queue(handle);
+    pump(handle);
+    true
+}
+
+/// Take an app out of the queue. False if it wasn't waiting.
+pub fn dequeue(handle: &AppHandle, app_id: &str) -> bool {
+    let state = handle.state::<AppState>();
+    let removed = {
+        let mut queue = state.queue();
+        let before = queue.len();
+        queue.retain(|q| q != app_id);
+        queue.len() != before
+    };
+    if removed {
+        emit_queue(handle);
+    }
+    removed
+}
+
+pub fn emit_queue(handle: &AppHandle) {
+    let queue = handle.state::<AppState>().queued_ids();
+    let _ = handle.emit(EVENT_QUEUE, BuildQueueEvent { queue });
+}
+
+/// Start the next queued build when none runs. Safe to call any time; only
+/// one task works the queue.
+pub fn pump(handle: &AppHandle) {
+    let state = handle.state::<AppState>();
+    if state.pumping.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let handle = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = handle.state::<AppState>();
+        loop {
+            work_queue(&handle).await;
+            state.pumping.store(false, Ordering::SeqCst);
+            // A build may have ended between the last check and the flag
+            // going down; its own pump call then found the flag still up.
+            let more = !state.quitting.load(Ordering::SeqCst) && state.active().is_none() && !state.queue().is_empty();
+            if !more || state.pumping.swap(true, Ordering::SeqCst) {
+                break;
+            }
+        }
+    });
+}
+
+async fn work_queue(handle: &AppHandle) {
+    let state = handle.state::<AppState>();
+    loop {
+        if state.quitting.load(Ordering::SeqCst) || state.active().is_some() {
+            return;
+        }
+        let Some(id) = state.queue().front().cloned() else { return };
+        let result = begin(handle, &id).await;
+        dequeue(handle, &id);
+        match result {
+            Ok(()) => return,
+            // Removed or taken out of the queue while it was getting ready.
+            Err(e) if e.code == "NOT_FOUND" || e.code == "DEQUEUED" => {}
+            Err(e) => record_start_failure(handle, &id, e),
+        }
+    }
+}
+
+/// Start a queued app's build: first its site icon, if it should get one.
+async fn begin(handle: &AppHandle, app_id: &str) -> AppResult<()> {
+    let state = handle.state::<AppState>();
+    let app = state.app(app_id)?;
+    let wants_site_icon = app.icon.is_none()
+        && app.icon_origin != Some(IconOrigin::Monogram)
+        && app.source == SourceKind::Web
+        && state.lib().settings.site_icons;
+    let mut note = None;
+    if wants_site_icon {
+        let fetched = siteicon::fetch(&app.url, &state.paths.fetched_icons_dir).await;
+        note = Some(match fetched {
+            Ok(found) => {
+                let stored = store::import_icon(&state.paths, app_id, &found.path)?;
+                let _ = std::fs::remove_file(&found.path);
+                state.update_app(app_id, |a| {
+                    a.icon = Some(stored);
+                    a.icon_origin = Some(IconOrigin::Site);
+                })?;
+                let size = found.size.map(|s| format!(", {s}x{s}")).unwrap_or_default();
+                format!("[nativy] Icon: the site's own icon, from {}{size}.", found.host)
+            }
+            Err(e) => format!("[nativy] Icon: none found ({}), using the monogram.", e.message),
+        });
+    }
+    // It runs now, so it no longer waits; unless it was taken out meanwhile.
+    if !dequeue(handle, app_id) {
+        return Err(AppError::new("DEQUEUED", "Taken out of the queue."));
+    }
+    start(handle, app_id)?;
+    if let Some(note) = note {
+        log_note(handle, app_id, &note);
+    }
+    Ok(())
+}
+
+/// A queued app whose build could not start: show it like a failed build,
+/// since no button is waiting to show the error.
+fn record_start_failure(handle: &AppHandle, app_id: &str, e: AppError) {
+    let state = handle.state::<AppState>();
+    let now = util::now_ms();
+    let failure = BuildFailure { code: e.code.clone(), message: e.message.clone(), hint: e.hint.clone() };
+    let result = state.update_app(app_id, |a| {
+        a.status = AppStatus::Failed;
+        a.last_build = Some(BuildRecord {
+            started_at: now,
+            finished_at: Some(now),
+            ok: false,
+            cancelled: false,
+            exit_code: None,
+            warnings: vec![],
+            error: Some(failure),
+            command: String::new(),
+        });
+    });
+    let _ = std::fs::write(
+        state.paths.log_file(app_id),
+        format!("[nativy] The build could not start: {} ({})\n", e.message, e.code),
+    );
+    if let Ok(app) = result {
+        let _ = handle.emit(EVENT_FINISHED, BuildFinishedEvent { app, ok: false, cancelled: false });
+    }
+}

@@ -7,6 +7,7 @@ import {
   FileText,
   FolderOpen,
   Hammer,
+  ListX,
   MoreHorizontal,
   Pencil,
   Play,
@@ -68,6 +69,10 @@ export function AppDetailsView({ id }: { id: string }) {
 
   const building = snapshot.building?.appId === id;
   const otherBuilding = snapshot.building !== null && !building;
+  const runningApp = otherBuilding ? snapshot.apps.find((a) => a.id === snapshot.building?.appId) : undefined;
+  // Place in the build queue, from 1; 0 when not waiting.
+  const queuePosition = building ? 0 : snapshot.queue.indexOf(id) + 1;
+  const queued = queuePosition > 0;
   const elapsed = useElapsed(building ? (snapshot.building?.startedAt ?? Date.now()) : null);
 
   // Stored log: on open, and again when a build finishes.
@@ -120,7 +125,7 @@ export function AppDetailsView({ id }: { id: string }) {
           <h1 className="truncate">{app.name}</h1>
           <p className="detail-header__meta">
             <span className="truncate selectable">{displayUrl(app)}</span>
-            <StatusBadge status={app.status} />
+            <StatusBadge status={app.status} queued={queued} />
           </p>
         </div>
         <div className="page-header__actions">
@@ -135,17 +140,20 @@ export function AppDetailsView({ id }: { id: string }) {
               loading={cancelling}
               onClick={() => {
                 setCancelling(true);
-                void cancelBuild().catch(() => setCancelling(false));
+                void cancelBuild(app.id).catch(() => setCancelling(false));
               }}
             >
               Cancel build
+            </Button>
+          ) : queued ? (
+            <Button icon={<ListX size={16} />} onClick={() => void cancelBuild(app.id).catch(() => {})}>
+              Remove from queue
             </Button>
           ) : (
             <Button
               variant={built ? "secondary" : "primary"}
               icon={<Hammer size={16} />}
-              disabled={otherBuilding}
-              title={otherBuilding ? "Another app is building." : undefined}
+              title={runningApp ? `${runningApp.name} is building; this build waits until it is done.` : undefined}
               onClick={() => {
                 stickToBottom.current = true;
                 void buildApp(app.id).catch(() => {});
@@ -179,7 +187,7 @@ export function AppDetailsView({ id }: { id: string }) {
               Rebuild to apply them. Launch still opens the previous build.
             </Callout>
           )}
-          {last?.error && !building && app.status === "failed" && (
+          {last?.error && !building && !queued && app.status === "failed" && (
             <Callout tone="danger" icon={<AlertTriangle size={16} />} title={last.error.message}>
               {last.error.hint ?? "See the build log below."} <span className="mono subtle">({last.error.code})</span>
             </Callout>
@@ -192,6 +200,14 @@ export function AppDetailsView({ id }: { id: string }) {
               <span className="row small muted">
                 {building ? (
                   <span aria-live="off">Running for {formatDuration(elapsed)}</span>
+                ) : queued ? (
+                  <span>
+                    {queuePosition > 1
+                      ? `Queued, number ${queuePosition} in line`
+                      : runningApp
+                        ? `Queued, next after ${runningApp.name}`
+                        : "Starting…"}
+                  </span>
                 ) : last?.finishedAt ? (
                   <span>
                     {last.cancelled ? "Cancelled" : last.ok ? "Finished" : "Failed"} {formatRelative(last.finishedAt)} ·{" "}

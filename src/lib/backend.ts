@@ -3,6 +3,8 @@ import type {
   AppInput,
   BuildFinishedEvent,
   BuildLogEvent,
+  BuildQueueEvent,
+  BuildStartedEvent,
   EnvReport,
   FieldIssue,
   Settings,
@@ -30,12 +32,15 @@ export interface Backend {
   createApp(input: AppInput): Promise<AppEntry>;
   updateApp(id: string, input: AppInput): Promise<AppEntry>;
   deleteApp(id: string, removeOutputs: boolean, resetData: boolean): Promise<void>;
-  /** Start a build. `monogram` (PNG, base64) is the icon for an app that
-   *  has none and gets no site icon. */
+  /** Build an app: right away, or after the builds queued before it.
+   *  `monogram` (PNG, base64) is the icon for an app that has none and gets
+   *  no site icon. */
   buildApp(id: string, monogram?: string): Promise<AppEntry>;
   /** Fetch a site's own icon (never from logo services) for the editor. */
   fetchSiteIcon(url: string): Promise<SiteIcon>;
-  cancelBuild(): Promise<void>;
+  /** Stop `id`'s build, or take it out of the queue. Without an id, stop
+   *  the running build. */
+  cancelBuild(id?: string): Promise<void>;
   launchApp(id: string): Promise<void>;
   revealApp(id: string): Promise<void>;
   revealPath(which: "output" | "data" | "cache"): Promise<void>;
@@ -57,6 +62,8 @@ export interface Backend {
   setWindowTheme(theme: "light" | "dark" | null): Promise<void>;
   onBuildLog(cb: (e: BuildLogEvent) => void): Promise<Unlisten>;
   onBuildFinished(cb: (e: BuildFinishedEvent) => void): Promise<Unlisten>;
+  onBuildStarted(cb: (e: BuildStartedEvent) => void): Promise<Unlisten>;
+  onBuildQueue(cb: (e: BuildQueueEvent) => void): Promise<Unlisten>;
   /** Ask the release feed for a newer version. */
   checkForUpdate(): Promise<UpdateInfo | null>;
   /** Download and verify the update found by the last check, then install

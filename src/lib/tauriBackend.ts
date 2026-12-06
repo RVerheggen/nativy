@@ -6,7 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type { Backend } from "./backend";
-import type { BuildFinishedEvent, BuildLogEvent } from "./types";
+import type { BuildFinishedEvent, BuildLogEvent, BuildQueueEvent, BuildStartedEvent } from "./types";
 
 export function createTauriBackend(): Backend {
   // The update found by the last check; installUpdate acts on it.
@@ -21,7 +21,7 @@ export function createTauriBackend(): Backend {
     deleteApp: (id, removeOutputs, resetData) => invoke("delete_app", { id, removeOutputs, resetData }),
     buildApp: (id, monogram) => invoke("build_app", { id, monogram: monogram ?? null }),
     fetchSiteIcon: (url) => invoke("fetch_site_icon", { url }),
-    cancelBuild: () => invoke("cancel_build"),
+    cancelBuild: (id) => invoke("cancel_build", { id: id ?? null }),
     launchApp: (id) => invoke("launch_app", { id }),
     revealApp: (id) => invoke("reveal_app", { id }),
     revealPath: (which) => invoke("reveal_path", { which }),
@@ -82,6 +82,8 @@ export function createTauriBackend(): Backend {
     },
     onBuildLog: (cb) => listen<BuildLogEvent>("build://log", (e) => cb(e.payload)),
     onBuildFinished: (cb) => listen<BuildFinishedEvent>("build://finished", (e) => cb(e.payload)),
+    onBuildStarted: (cb) => listen<BuildStartedEvent>("build://started", (e) => cb(e.payload)),
+    onBuildQueue: (cb) => listen<BuildQueueEvent>("build://queue", (e) => cb(e.payload)),
     onQuitRequested: (cb) => listen("app://quit-requested", () => cb()),
     quitApp: () => invoke("quit_app"),
   };

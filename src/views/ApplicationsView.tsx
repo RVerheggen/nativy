@@ -10,7 +10,7 @@ import { RemoveAppDialog } from "./RemoveAppDialog";
 const LAYOUT_KEY = "nativy.layout";
 
 export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInputElement | null> }) {
-  const { snapshot, navigate, openEditor, buildApp, launchApp, revealApp, backend } = useStore();
+  const { snapshot, navigate, openEditor, buildApp, cancelBuild, launchApp, revealApp, backend } = useStore();
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"list" | "grid">(() => (localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "list"));
   const [removing, setRemoving] = useState<AppEntry | null>(null);
@@ -34,6 +34,7 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
     edit: (id) => openEditor({ mode: "edit", id }),
     reveal: (id) => void revealApp(id).catch(() => {}),
     remove: (id) => setRemoving(apps.find((a) => a.id === id) ?? null),
+    unqueue: (id) => void cancelBuild(id).catch(() => {}),
   };
 
   const setLayoutPersist = (l: "list" | "grid") => {
@@ -107,7 +108,7 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
               layout={layout}
               iconSrc={(a) => (a.icon ? backend.iconUrl(a.icon) || null : null)}
               actions={actions}
-              busy={snapshot.building !== null}
+              queue={snapshot.queue}
             />
           )}
         </>

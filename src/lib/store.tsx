@@ -24,7 +24,9 @@ interface Store {
   updateApp: (id: string, input: AppInput) => Promise<AppEntry>;
   deleteApp: (id: string, removeOutputs: boolean, resetData: boolean) => Promise<void>;
   buildApp: (id: string) => Promise<void>;
-  cancelBuild: () => Promise<void>;
+  /** Stop `id`'s build or take it out of the queue; without an id, stop
+   *  the running build. */
+  cancelBuild: (id?: string) => Promise<void>;
   launchApp: (id: string) => Promise<void>;
   revealApp: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
@@ -89,9 +91,15 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
         (pending.current[e.appId] ??= []).push(e.line);
         if (!frame) frame = requestAnimationFrame(flush);
       }),
+      backend.onBuildStarted((e) => {
+        replaceApp(e.app);
+        setLiveLogs((l) => ({ ...l, [e.app.id]: [] }));
+        setSnapshot((s) => (s ? { ...s, building: { appId: e.app.id, startedAt: e.startedAt } } : s));
+      }),
+      backend.onBuildQueue((e) => setSnapshot((s) => (s ? { ...s, queue: e.queue } : s))),
       backend.onBuildFinished((e) => {
         replaceApp(e.app);
-        setSnapshot((s) => (s ? { ...s, building: null } : s));
+        setSnapshot((s) => (s ? { ...s, building: s.building?.appId === e.app.id ? null : s.building } : s));
         if (e.cancelled) toast({ tone: "info", title: `Build of ${e.app.name} cancelled` });
         else if (e.ok)
           toast({
@@ -121,13 +129,16 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       throw e;
     };
     const buildApp = async (id: string, entry?: AppEntry) => {
-      setLiveLogs((l) => ({ ...l, [id]: [] }));
       // Without an icon the build may get the site's; if not, this monogram.
       const known = entry ?? snapshot.apps.find((a) => a.id === id);
       const monogram = known && !known.icon ? await renderMonogram(known.name).catch(() => undefined) : undefined;
       const app = await backend.buildApp(id, monogram).catch(report("Could not start the build"));
       replaceApp(app);
-      setSnapshot((s) => (s ? { ...s, building: { appId: id, startedAt: Date.now() } } : s));
+      // The started and queue events update the snapshot. Waiting changes
+      // nothing else on screen, so say so.
+      const running = snapshot.building && snapshot.building.appId !== id ? snapshot.apps.find((a) => a.id === snapshot.building?.appId) : undefined;
+      if (running && !snapshot.queue.includes(id))
+        toast({ tone: "info", title: `${app.name} is queued`, text: `It builds after ${running.name}${snapshot.queue.length ? " and the apps before it" : ""}.` });
     };
     return {
       backend,
@@ -154,8 +165,8 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
         setRoute({ name: "apps" });
       },
       buildApp,
-      async cancelBuild() {
-        await backend.cancelBuild().catch(report("Could not cancel the build"));
+      async cancelBuild(id) {
+        await backend.cancelBuild(id).catch(report("Could not cancel the build"));
       },
       async launchApp(id) {
         await backend.launchApp(id).catch(report("Could not launch the app"));

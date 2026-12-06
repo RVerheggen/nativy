@@ -83,9 +83,9 @@ pub fn run() {
         });
 }
 
-/// Quitting during a build needs the user's confirmation, because it stops
-/// the build. `quit_app` sets `quitting` once they confirmed.
+/// Quitting during a build, or with apps waiting to build, needs the user's
+/// confirmation, because it stops them. `quit_app` sets `quitting` once they confirmed.
 fn must_confirm_quit(handle: &tauri::AppHandle) -> bool {
     let state = handle.state::<state::AppState>();
-    !state.quitting.load(Ordering::SeqCst) && state.any_building()
+    !state.quitting.load(Ordering::SeqCst) && state.has_build_work()
 }

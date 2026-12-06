@@ -9,6 +9,8 @@ import type {
   BackendError,
   BuildFinishedEvent,
   BuildLogEvent,
+  BuildQueueEvent,
+  BuildStartedEvent,
   EnvReport,
   IconOrigin,
   OS,
@@ -138,7 +140,16 @@ export function createMockBackend(): Backend {
 
   const logListeners = new Set<(e: BuildLogEvent) => void>();
   const doneListeners = new Set<(e: BuildFinishedEvent) => void>();
+  const startListeners = new Set<(e: BuildStartedEvent) => void>();
+  const queueListeners = new Set<(e: BuildQueueEvent) => void>();
   let building: { appId: string; startedAt: number; cancelled: boolean } | null = null;
+  // As the Rust backend: one build at a time, the rest wait in line.
+  let queue: string[] = [];
+  let pumping = false;
+  const setQueue = (next: string[]) => {
+    queue = next;
+    queueListeners.forEach((l) => l({ queue }));
+  };
 
   const fail = (code: string, message: string, extra: Partial<BackendError> = {}): never => {
     throw { code, message, ...extra } satisfies BackendError;
@@ -220,6 +231,37 @@ export function createMockBackend(): Backend {
       },
     }));
     doneListeners.forEach((l) => l({ app: updated, ok, cancelled }));
+    void pump();
+  }
+
+  /** Start the next queued build when none runs. */
+  async function pump() {
+    if (pumping || building) return;
+    pumping = true;
+    try {
+      while (!building && queue.length > 0) {
+        const id = queue[0]!;
+        let app = state.apps.find((a) => a.id === id);
+        if (!app) {
+          setQueue(queue.filter((q) => q !== id));
+          continue;
+        }
+        // An app without an icon first gets the site's.
+        if (!app.icon && app.iconOrigin !== "monogram" && app.source === "web" && state.settings.siteIcons) {
+          const found = await mockSiteIcon(app.url);
+          if (found) app = patch(id, (a) => ({ ...a, icon: found.path, iconOrigin: "site" }));
+        }
+        if (!queue.includes(id)) continue;
+        setQueue(queue.filter((q) => q !== id));
+        const startedAt = Date.now();
+        building = { appId: id, startedAt, cancelled: false };
+        const updated = patch(id, (a) => ({ ...a, status: "building" }));
+        startListeners.forEach((l) => l({ app: updated, startedAt }));
+        void simulateBuild({ ...app });
+      }
+    } finally {
+      pumping = false;
+    }
   }
 
   const backend: Backend = {
@@ -236,6 +278,7 @@ export function createMockBackend(): Backend {
         version: "0.1.0 (browser preview)",
         pakeVersion: "3.21.0",
         building: building ? { appId: building.appId, startedAt: building.startedAt } : null,
+        queue,
       };
     },
     async validateApp(input, id) {
@@ -286,25 +329,24 @@ export function createMockBackend(): Backend {
     },
     async deleteApp(id) {
       if (building?.appId === id) fail("BUSY", "This app is building. Cancel the build first.");
+      if (queue.includes(id)) setQueue(queue.filter((q) => q !== id));
       state = { ...state, apps: state.apps.filter((a) => a.id !== id) };
       save();
     },
     async buildApp(id) {
-      if (building) fail("BUSY", "Another build is running.", { hint: "Wait for it to finish, or cancel it." });
-      let app = find(id);
-      // As the Rust backend: an app without an icon first gets the site's.
-      if (!app.icon && app.iconOrigin !== "monogram" && app.source === "web" && state.settings.siteIcons) {
-        const found = await mockSiteIcon(app.url);
-        if (found) app = patch(id, (a) => ({ ...a, icon: found.path, iconOrigin: "site" }));
-      }
+      const app = find(id);
+      if (building?.appId === id || queue.includes(id)) return app;
       validate({ ...app }, id);
-      building = { appId: id, startedAt: Date.now(), cancelled: false };
-      const updated = patch(id, (a) => ({ ...a, status: "building" }));
-      void simulateBuild({ ...app, status: app.status });
-      return updated;
+      setQueue([...queue, id]);
+      void pump();
+      return find(id);
     },
-    async cancelBuild() {
-      if (!building) fail("NOT_RUNNING", "No build is running.");
+    async cancelBuild(id) {
+      if (id && queue.includes(id)) {
+        setQueue(queue.filter((q) => q !== id));
+        return;
+      }
+      if (!building || (id && building.appId !== id)) fail("NOT_RUNNING", "No build is running.");
       building!.cancelled = true;
     },
     async launchApp(id) {
@@ -391,6 +433,16 @@ export function createMockBackend(): Backend {
       doneListeners.add(cb);
       return () => doneListeners.delete(cb);
     },
+
+    async onBuildStarted(cb): Promise<Unlisten> {
+      startListeners.add(cb);
+      return () => startListeners.delete(cb);
+    },
+
+    async onBuildQueue(cb): Promise<Unlisten> {
+      queueListeners.add(cb);
+      return () => queueListeners.delete(cb);
+    },
     // ?update simulates a newer release; ?update=fail makes installing fail.
     async checkForUpdate() {
       await delay(600);
@@ -419,6 +471,7 @@ export function createMockBackend(): Backend {
       return () => window.removeEventListener("nativy:quit-requested", listener);
     },
     async quitApp() {
+      setQueue([]);
       if (building) await backend.cancelBuild();
       await delay(900);
       document.body.textContent = "Nativy quit (simulated). Reload to start again.";

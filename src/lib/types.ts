@@ -190,6 +190,8 @@ export interface Snapshot {
   version: string;
   pakeVersion: string;
   building: { appId: string; startedAt: number } | null;
+  /** Apps waiting to build, in order. */
+  queue: string[];
 }
 
 export type Severity = "error" | "warning";
@@ -233,6 +235,16 @@ export interface BuildFinishedEvent {
   app: AppEntry;
   ok: boolean;
   cancelled: boolean;
+}
+
+/** A build began, also one that waited in the queue. */
+export interface BuildStartedEvent {
+  app: AppEntry;
+  startedAt: number;
+}
+
+export interface BuildQueueEvent {
+  queue: string[];
 }
 
 export function isBackendError(value: unknown): value is BackendError {

@@ -106,7 +106,7 @@ pub async fn fetch(page: &str, dest_dir: &Path) -> AppResult<SiteIcon> {
             candidates.push(Candidate { href: url.into(), declared });
         }
     }
-    candidates.sort_by(|a, b| b.declared.cmp(&a.declared));
+    candidates.sort_by_key(|c| std::cmp::Reverse(c.declared));
 
     let mut best: Option<(u32, Icon)> = None;
     let mut seen = Vec::<String>::new();
@@ -125,7 +125,7 @@ pub async fn fetch(page: &str, dest_dir: &Path) -> AppResult<SiteIcon> {
         } else {
             get(&client, &url, ICON_CAP, false).await.ok().map(|(_, b)| b)
         };
-        let Some(icon) = bytes.and_then(|b| sniff(b)) else { continue };
+        let Some(icon) = bytes.and_then(sniff) else { continue };
         let score = icon.size.unwrap_or(if icon.ext == "svg" { SCALABLE } else { 64 });
         if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
             best = Some((score, icon));

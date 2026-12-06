@@ -6,10 +6,12 @@ import {
   AlertCircle,
   CheckCircle2,
   Circle,
+  Clock,
   FolderOpen,
   Hammer,
   Info,
   LayoutGrid,
+  ListX,
   Loader2,
   MoreHorizontal,
   PanelLeftClose,
@@ -57,9 +59,12 @@ const STATUS: Record<AppStatus, { label: string; tone: BadgeTone; icon: ReactNod
   outdated: { label: "Needs rebuild", tone: "warning", icon: <RefreshCw size={11} aria-hidden /> },
 };
 
-/** Status with an icon and text, never colour alone (Design.md §14). */
-export function StatusBadge({ status }: { status: AppStatus }) {
-  const s = STATUS[status];
+const QUEUED = { label: "Queued", tone: "neutral" as BadgeTone, icon: <Clock size={11} aria-hidden /> };
+
+/** Status with an icon and text, never colour alone (Design.md §14).
+ *  `queued`: the app waits for another build to finish. */
+export function StatusBadge({ status, queued = false }: { status: AppStatus; queued?: boolean }) {
+  const s = queued && status !== "building" ? QUEUED : STATUS[status];
   return (
     <Badge tone={s.tone} icon={s.icon}>
       {s.label}
@@ -74,18 +79,22 @@ export interface AppActions {
   edit: (id: string) => void;
   reveal: (id: string) => void;
   remove: (id: string) => void;
+  /** Take a waiting app out of the build queue. */
+  unqueue: (id: string) => void;
 }
 
-function menuItems(app: AppEntry, a: AppActions, busy: boolean): MenuItem[] {
+function menuItems(app: AppEntry, a: AppActions, queued: boolean): MenuItem[] {
   const built = app.artifacts.length > 0;
   return [
     { label: "Edit…", icon: <Pencil size={15} />, onSelect: () => a.edit(app.id), disabled: app.status === "building" },
-    {
-      label: built ? "Rebuild" : "Build",
-      icon: <Hammer size={15} />,
-      onSelect: () => a.build(app.id),
-      disabled: busy,
-    },
+    queued
+      ? { label: "Remove from build queue", icon: <ListX size={15} />, onSelect: () => a.unqueue(app.id) }
+      : {
+          label: built ? "Rebuild" : "Build",
+          icon: <Hammer size={15} />,
+          onSelect: () => a.build(app.id),
+          disabled: app.status === "building",
+        },
     { label: "Show build output", icon: <FolderOpen size={15} />, onSelect: () => a.reveal(app.id), disabled: !built },
     {
       label: "Remove…",
@@ -98,15 +107,21 @@ function menuItems(app: AppEntry, a: AppActions, busy: boolean): MenuItem[] {
   ];
 }
 
-function PrimaryAction({ app, actions, busy }: { app: AppEntry; actions: AppActions; busy: boolean }) {
+function PrimaryAction({ app, actions, queued }: { app: AppEntry; actions: AppActions; queued: boolean }) {
   if (app.artifacts.length > 0)
     return (
       <IconButton label={`Launch ${app.name}`} onClick={() => actions.launch(app.id)}>
         <Play size={16} />
       </IconButton>
     );
+  if (queued)
+    return (
+      <IconButton label={`Remove ${app.name} from the build queue`} onClick={() => actions.unqueue(app.id)}>
+        <ListX size={16} />
+      </IconButton>
+    );
   return (
-    <IconButton label={`Build ${app.name}`} onClick={() => actions.build(app.id)} disabled={busy || app.status === "building"}>
+    <IconButton label={`Build ${app.name}`} onClick={() => actions.build(app.id)} disabled={app.status === "building"}>
       <Hammer size={16} />
     </IconButton>
   );
@@ -116,12 +131,12 @@ export function ApplicationItem({
   app,
   iconSrc,
   actions,
-  busy,
+  queued,
 }: {
   app: AppEntry;
   iconSrc: string | null;
   actions: AppActions;
-  busy: boolean;
+  queued: boolean;
 }) {
   return (
     <li className="app-row">
@@ -132,11 +147,11 @@ export function ApplicationItem({
           <span className="app-row__url truncate">{displayUrl(app)}</span>
         </span>
       </button>
-      <StatusBadge status={app.status} />
+      <StatusBadge status={app.status} queued={queued} />
       <span className="app-row__actions">
-        <PrimaryAction app={app} actions={actions} busy={busy} />
+        <PrimaryAction app={app} actions={actions} queued={queued} />
         <DropdownMenu
-          items={menuItems(app, actions, busy)}
+          items={menuItems(app, actions, queued)}
           trigger={(props) => (
             <IconButton label={`More actions for ${app.name}`} tooltip={false} {...props}>
               <MoreHorizontal size={16} />
@@ -148,14 +163,14 @@ export function ApplicationItem({
   );
 }
 
-export function ApplicationTile({ app, iconSrc, actions, busy }: { app: AppEntry; iconSrc: string | null; actions: AppActions; busy: boolean }) {
+export function ApplicationTile({ app, iconSrc, actions, queued }: { app: AppEntry; iconSrc: string | null; actions: AppActions; queued: boolean }) {
   return (
     <li className="app-tile">
       <div className="app-tile__top">
         <AppIcon app={app} src={iconSrc} size="lg" />
         <span className="app-tile__menu">
           <DropdownMenu
-            items={menuItems(app, actions, busy)}
+            items={menuItems(app, actions, queued)}
             trigger={(props) => (
               <IconButton label={`More actions for ${app.name}`} size="sm" tooltip={false} {...props}>
                 <MoreHorizontal size={16} />
@@ -169,7 +184,7 @@ export function ApplicationTile({ app, iconSrc, actions, busy }: { app: AppEntry
         <span className="app-row__url truncate">{displayUrl(app)}</span>
       </button>
       <div>
-        <StatusBadge status={app.status} />
+        <StatusBadge status={app.status} queued={queued} />
       </div>
     </li>
   );
@@ -180,26 +195,27 @@ export function ApplicationGrid({
   layout,
   iconSrc,
   actions,
-  busy,
+  queue,
 }: {
   apps: AppEntry[];
   layout: "list" | "grid";
   iconSrc: (app: AppEntry) => string | null;
   actions: AppActions;
-  busy: boolean;
+  /** Apps waiting to build. */
+  queue: string[];
 }) {
   if (layout === "grid")
     return (
       <ul className="app-grid" aria-label="Applications" style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {apps.map((app) => (
-          <ApplicationTile key={app.id} app={app} iconSrc={iconSrc(app)} actions={actions} busy={busy} />
+          <ApplicationTile key={app.id} app={app} iconSrc={iconSrc(app)} actions={actions} queued={queue.includes(app.id)} />
         ))}
       </ul>
     );
   return (
     <ul className="app-list" aria-label="Applications" style={{ listStyle: "none", margin: 0, padding: 0 }}>
       {apps.map((app) => (
-        <ApplicationItem key={app.id} app={app} iconSrc={iconSrc(app)} actions={actions} busy={busy} />
+        <ApplicationItem key={app.id} app={app} iconSrc={iconSrc(app)} actions={actions} queued={queue.includes(app.id)} />
       ))}
     </ul>
   );

@@ -7,7 +7,6 @@ use crate::envcheck;
 use crate::error::{AppError, AppResult};
 use crate::models::{
     ActiveBuildInfo, AppEntry, AppInput, AppStatus, EnvReport, FieldIssue, IconOrigin, PlatformInfo, Settings, Snapshot,
-    SourceKind,
 };
 use crate::siteicon;
 use crate::pake;
@@ -32,6 +31,7 @@ fn snapshot(state: &AppState, handle: &AppHandle) -> Snapshot {
         version: handle.package_info().version.to_string(),
         pake_version: pake::PAKE_CLI_VERSION.into(),
         building: state.active().as_ref().map(|b| ActiveBuildInfo { app_id: b.app_id.clone(), started_at: b.started_at }),
+        queue: state.queued_ids(),
     }
 }
 
@@ -161,6 +161,7 @@ pub fn delete_app(
     if state.is_building(&id) {
         return Err(AppError::new("BUSY", "This app is building. Cancel the build first."));
     }
+    builder::dequeue(&handle, &id);
     let app = state.app(&id)?;
     if reset_data {
         appdata::reset(&handle, &app).map_err(|m| AppError::new("IO", m))?;
@@ -196,28 +197,12 @@ pub fn delete_app(
 pub async fn build_app(handle: AppHandle, id: String, monogram: Option<String>) -> AppResult<AppEntry> {
     let state = handle.state::<AppState>();
     let app = state.app(&id)?;
-    let wants_site_icon = app.icon.is_none()
-        && app.icon_origin != Some(IconOrigin::Monogram)
-        && app.source == SourceKind::Web
-        && state.lib().settings.site_icons
-        && !state.any_building();
-    let mut note = None;
-    if wants_site_icon {
-        let fetched = siteicon::fetch(&app.url, &state.paths.fetched_icons_dir).await;
-        note = Some(match fetched {
-            Ok(found) => {
-                let stored = store::import_icon(&state.paths, &id, &found.path)?;
-                let _ = std::fs::remove_file(&found.path);
-                state.update_app(&id, |a| {
-                    a.icon = Some(stored);
-                    a.icon_origin = Some(IconOrigin::Site);
-                })?;
-                let size = found.size.map(|s| format!(", {s}x{s}")).unwrap_or_default();
-                format!("[nativy] Icon: the site's own icon, from {}{size}.", found.host)
-            }
-            Err(e) => format!("[nativy] Icon: none found ({}), using the monogram.", e.message),
-        });
+    if state.is_building(&id) || state.is_queued(&id) {
+        return Ok(app);
     }
+    // Problems show now, not when the app's turn comes.
+    builder::validate_for_build(&state, &app, OS)?;
+    pake::resolve_cli(&state.lib().settings.clone())?;
     let monogram_file = pake::monogram_path(&state.paths, &id);
     match monogram.as_deref().and_then(util::base64_decode) {
         Some(png) if png.starts_with(b"\x89PNG") => {
@@ -228,11 +213,9 @@ pub async fn build_app(handle: AppHandle, id: String, monogram: Option<String>) 
             let _ = std::fs::remove_file(&monogram_file);
         }
     }
-    let entry = builder::start(&handle, &id)?;
-    if let Some(note) = note {
-        builder::log_note(&handle, &id, &note);
-    }
-    Ok(entry)
+    // It starts right away when nothing else builds.
+    builder::enqueue(&handle, &id);
+    state.app(&id)
 }
 
 /// Fetch a site's own icon for the editor's preview. It is kept in a
@@ -245,8 +228,8 @@ pub async fn fetch_site_icon(state: State<'_, AppState>, url: String) -> AppResu
 }
 
 #[tauri::command]
-pub fn cancel_build(handle: AppHandle) -> AppResult<()> {
-    builder::cancel(&handle)
+pub fn cancel_build(handle: AppHandle, id: Option<String>) -> AppResult<()> {
+    builder::cancel(&handle, id.as_deref())
 }
 
 /// Quit Nativy after the user confirmed it during a build: stop the build

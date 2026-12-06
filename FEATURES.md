@@ -198,6 +198,7 @@ Support:
   - a dedicated build cache;
   - one output folder per app;
   - reliable cancellation that also clears Pake's build lock;
+  - a build queue: builds run one at a time, because Pake builds inside its own install folder, and the rest wait their turn;
   - validation of the fields Pake does not validate.
 - **Automated builds through GitHub Actions:** Nativy's own CI covers Windows, macOS and Ubuntu. Pake's `action.yml` probably only works inside a Pake checkout, so it is not relied on.
 

@@ -99,7 +99,7 @@ cd src-tauri && cargo test e2e -- --ignored --nocapture
 Installed copies update themselves from this repository's GitHub releases. Every update is checked against the public key in `tauri.conf.json` before it installs, and the update dialog shows the `CHANGELOG.md` sections since the installed version.
 
 1. Bump the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json`, and rename `## Unreleased` in `CHANGELOG.md` to `## x.y.z (date)`. Notes under `### Releases`, `### Development` or `### Internal` are hidden from users.
-2. Push to `main`, then run **Actions → Release → Run workflow**. It builds Windows, macOS (universal) and Linux, signs the updater files and uploads everything with `latest.json` to a **draft** release.
+2. Push to `main`, then run **Actions → Release → Run workflow**. It builds Windows, macOS (universal) and Linux, signs the updater files and uploads everything with `latest.json` to a **draft** release. Don't push to `main` until it has finished: if the workflow files on `main` change mid-run, GitHub refuses to create the draft.
 3. Check the draft, then **Publish** it. Installed copies see the update on their next check. Don't push `v*` tags yourself: publishing creates them.
 
 The workflow needs these repository secrets:

@@ -3,6 +3,10 @@ name: Release
 # Start with Actions → Release → Run workflow on main. There is no
 # "push: tags" trigger on purpose: publishing the draft creates the tag,
 # which would start a second run.
+#
+# Don't push to main while it runs: the draft's tag points at the commit
+# being built, and GitHub refuses that to GITHUB_TOKEN ("Resource not
+# accessible by integration") once main's workflow files differ from it.
 on:
   workflow_dispatch:
 

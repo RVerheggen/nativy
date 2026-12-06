@@ -29,6 +29,7 @@ import {
   type AppOptions,
   type FieldIssue,
   type OS,
+  type SiteIcon,
 } from "../lib/types";
 
 const EMPTY: AppInput = {
@@ -82,6 +83,8 @@ export function AppEditorDialog() {
   const [iconPreview, setIconPreview] = useState<string | null>(null);
   const [siteIcon, setSiteIcon] = useState<SiteIconState>({ status: "idle" });
   const siteIconRequest = useRef(0);
+  // The last lookup, so saving can wait for one that is still running.
+  const siteIconLookup = useRef<{ host: string; result: Promise<SiteIcon | null> } | null>(null);
   const [buildNow, setBuildNow] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -132,20 +135,20 @@ export function AppEditorDialog() {
     const request = ++siteIconRequest.current;
     const timer = setTimeout(() => {
       setSiteIcon({ status: "loading", host: urlHost });
-      void backend
-        .fetchSiteIcon(form.url)
-        .then(async (found) => {
-          const preview = await backend.readIconPreview(found.path);
-          if (request !== siteIconRequest.current) return;
+      const result = backend.fetchSiteIcon(form.url).catch(() => null);
+      siteIconLookup.current = { host: urlHost, result };
+      void result.then(async (found) => {
+        const preview = found ? await backend.readIconPreview(found.path).catch(() => null) : null;
+        if (request !== siteIconRequest.current) return;
+        if (found && preview) {
           setForm((f) => ({ ...f, icon: found.path, iconOrigin: "site" }));
           setIconPreview(preview);
           setSiteIcon({ status: "found", host: urlHost, size: found.size });
-        })
-        .catch(() => {
-          if (request !== siteIconRequest.current) return;
+        } else {
           dropSiteIcon();
           setSiteIcon({ status: "none", host: urlHost });
-        });
+        }
+      });
     }, 600);
     return () => clearTimeout(timer);
   }, [wantsSiteIcon, urlHost]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -216,8 +219,16 @@ export function AppEditorDialog() {
     }
     setSaving(true);
     try {
-      if (editing) await updateApp(editing.id, form);
-      else await createApp(form, buildNow);
+      // Saved before the icon lookup finished, or began: finish it first,
+      // so the app keeps the site's icon instead of the monogram.
+      let input = form;
+      if (wantsSiteIcon && urlHost && !form.icon) {
+        const lookup = siteIconLookup.current;
+        const found = await (lookup?.host === urlHost ? lookup.result : backend.fetchSiteIcon(form.url).catch(() => null));
+        if (found) input = { ...form, icon: found.path, iconOrigin: "site" };
+      }
+      if (editing) await updateApp(editing.id, input);
+      else await createApp(input, buildNow);
       close();
     } catch (e) {
       if (isBackendError(e) && e.issues?.length) {

@@ -4,15 +4,7 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 
 ## Unreleased
 
-## 0.1.1 (2026-12-04)
-
-### Added
-- About shows links to the release notes and a **Check for updates** button.
-
-### Releases
-- First update published through the updater, to test it end to end.
-
-## 0.1.0 (2026-12-04)
+## 0.1.0 (2026-12-06)
 
 ### Added
 - Turn a website, a local HTML file or a folder with `index.html` into a desktop app for Windows, macOS or Linux, built with pake-cli 3.21.
@@ -20,7 +12,8 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 - Live build log, cancel at any time, then launch, rebuild, reveal or remove an app. Reset an app's data on every platform.
 - Environment check for Node.js, Rust and your platform's build tools.
 - Light and dark appearance, a collapsible sidebar and keyboard shortcuts.
-- Automatic updates: Nativy checks for new versions, shows what changed since yours, and installs signed updates.
+- Automatic updates: Nativy checks for new versions, shows what changed since yours, and installs signed updates. Settings and About have a **Check for updates** button and a link to the release notes.
 
 ### Releases
 - Release workflow on GitHub Actions: signed updater artifacts and `latest.json` on a draft release for Windows, macOS (universal) and Linux.
+- macOS builds are signed with a stable self-signed certificate, so updates keep the app's identity.

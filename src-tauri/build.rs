@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "read_icon_preview",
     "app_changelog",
     "quit_app",
+    "fetch_site_icon",
 ];
 
 fn main() {

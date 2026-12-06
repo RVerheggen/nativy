@@ -10,8 +10,10 @@ import type {
   BuildFinishedEvent,
   BuildLogEvent,
   EnvReport,
+  IconOrigin,
   OS,
   Settings,
+  SiteIcon,
   Snapshot,
 } from "./types";
 import { DEFAULT_OPTIONS } from "./types";
@@ -34,7 +36,33 @@ const DEFAULT_SETTINGS: Settings = {
   cliCustomPath: "",
   notifyOnComplete: true,
   useCnMirror: false,
+  siteIcons: true,
 };
+
+/** Where an app's icon comes from, as the Rust backend works it out. */
+function originOf(input: AppInput): IconOrigin | null {
+  if (input.icon) return input.iconOrigin === "site" ? "site" : "file";
+  return input.iconOrigin === "monogram" ? "monogram" : null;
+}
+
+/** A stand-in for a site's own icon: a coloured disc with the host's first
+ *  letter. Hosts containing "noicon" or "example" have none. */
+async function mockSiteIcon(url: string): Promise<SiteIcon | null> {
+  await delay(700);
+  let host = "";
+  try {
+    host = new URL(/^https?:/i.test(url) ? url : `https://${url}`).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+  if (!host || /noicon|example/.test(host)) return null;
+  let h = 0;
+  for (const ch of host) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const hue = h % 360;
+  const letter = (host[0] ?? "?").toUpperCase();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="hsl(${hue} 70% 45%)"/><text x="32" y="43" font-family="system-ui,sans-serif" font-size="30" font-weight="700" text-anchor="middle" fill="#fff">${letter}</text></svg>`;
+  return { path: `data:image/svg+xml;base64,${btoa(svg)}`, size: null, host };
+}
 
 function demoApps(os: OS): AppEntry[] {
   const now = Date.now();
@@ -46,6 +74,7 @@ function demoApps(os: OS): AppEntry[] {
     source: "web",
     url,
     icon: null,
+    iconOrigin: null,
     options: { ...DEFAULT_OPTIONS },
     customCss: "",
     customJs: "",
@@ -95,7 +124,10 @@ export function createMockBackend(): Backend {
   let state: MockState = (() => {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) return JSON.parse(raw) as MockState;
+      if (raw) {
+        const saved = JSON.parse(raw) as MockState;
+        return { ...saved, settings: { ...DEFAULT_SETTINGS, ...saved.settings } };
+      }
     } catch {
       /* fall through */
     }
@@ -220,6 +252,7 @@ export function createMockBackend(): Backend {
         source: input.source,
         url: normUrl(input),
         icon: input.icon,
+        iconOrigin: originOf(input),
         options: input.options,
         customCss: input.customCss,
         customJs: input.customJs,
@@ -243,6 +276,7 @@ export function createMockBackend(): Backend {
         source: input.source,
         url: normUrl(input),
         icon: input.icon,
+        iconOrigin: originOf(input),
         options: input.options,
         customCss: input.customCss,
         customJs: input.customJs,
@@ -257,7 +291,12 @@ export function createMockBackend(): Backend {
     },
     async buildApp(id) {
       if (building) fail("BUSY", "Another build is running.", { hint: "Wait for it to finish, or cancel it." });
-      const app = find(id);
+      let app = find(id);
+      // As the Rust backend: an app without an icon first gets the site's.
+      if (!app.icon && app.iconOrigin !== "monogram" && app.source === "web" && state.settings.siteIcons) {
+        const found = await mockSiteIcon(app.url);
+        if (found) app = patch(id, (a) => ({ ...a, icon: found.path, iconOrigin: "site" }));
+      }
       validate({ ...app }, id);
       building = { appId: id, startedAt: Date.now(), cancelled: false };
       const updated = patch(id, (a) => ({ ...a, status: "building" }));
@@ -326,6 +365,9 @@ export function createMockBackend(): Backend {
     },
     async readIconPreview(path) {
       return path;
+    },
+    async fetchSiteIcon(url) {
+      return (await mockSiteIcon(url)) ?? fail("NO_SITE_ICON", "This site doesn't offer an icon Nativy can use.");
     },
     iconUrl: (path) => (path.startsWith("data:") ? path : ""),
     pickFile(filters) {

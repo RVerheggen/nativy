@@ -20,7 +20,7 @@ import { Dialog } from "../components/overlays";
 import { GROUPS, OPTIONS, changedCount, isHalfWidth, optionsByGroup, platformBadge, type GroupId, type OptionDef } from "../lib/options";
 import { useStore } from "../lib/store";
 import { suggestName } from "../lib/format";
-import { checkInput } from "../lib/validation";
+import { checkInput, normalizeWebUrl } from "../lib/validation";
 import {
   DEFAULT_OPTIONS,
   errorMessage,
@@ -31,8 +31,30 @@ import {
   type OS,
 } from "../lib/types";
 
-const EMPTY: AppInput = { name: "", source: "web", url: "", icon: null, options: DEFAULT_OPTIONS, customCss: "", customJs: "" };
+const EMPTY: AppInput = {
+  name: "",
+  source: "web",
+  url: "",
+  icon: null,
+  iconOrigin: null,
+  options: DEFAULT_OPTIONS,
+  customCss: "",
+  customJs: "",
+};
 const ICON_FILTER = [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "svg", "ico", "icns"] }];
+
+/** The host of a web address, without "www.", or null if it isn't one. */
+function hostOf(raw: string): string | null {
+  const n = normalizeWebUrl(raw);
+  return "url" in n ? new URL(n.url).hostname.replace(/^www[.]/, "") : null;
+}
+
+/** The site icon lookup for the address in the form. */
+type SiteIconState =
+  | { status: "idle" }
+  | { status: "loading"; host: string }
+  | { status: "found"; host: string; size: number | null }
+  | { status: "none"; host: string };
 
 /** Which group a field belongs to, so errors can open it. */
 function groupOf(field: string): GroupId | null {
@@ -54,6 +76,8 @@ export function AppEditorDialog() {
   const [expanded, setExpanded] = useState<Set<GroupId>>(new Set());
   const [advanced, setAdvanced] = useState<Set<GroupId>>(new Set());
   const [iconPreview, setIconPreview] = useState<string | null>(null);
+  const [siteIcon, setSiteIcon] = useState<SiteIconState>({ status: "idle" });
+  const siteIconRequest = useRef(0);
   const [buildNow, setBuildNow] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -68,6 +92,7 @@ export function AppEditorDialog() {
           source: editing.source,
           url: editing.url,
           icon: editing.icon,
+          iconOrigin: editing.iconOrigin ?? (editing.icon ? "file" : null),
           options: { ...DEFAULT_OPTIONS, ...editing.options },
           customCss: editing.customCss,
           customJs: editing.customJs,
@@ -82,7 +107,44 @@ export function AppEditorDialog() {
     setAdvanced(new Set());
     setFormError(null);
     setIconPreview(editing?.icon ? backend.iconUrl(editing.icon) || null : null);
+    siteIconRequest.current++;
+    const host = editing ? hostOf(editing.url) : null;
+    setSiteIcon(editing?.iconOrigin === "site" && host ? { status: "found", host, size: null } : { status: "idle" });
   }, [open, editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Without an image of its own, a web app gets the site's own icon. Look it
+  // up once the address settles; a new host means a new lookup.
+  const siteIconsOn = snapshot.settings.siteIcons;
+  const wantsSiteIcon = open && siteIconsOn && form.source === "web" && form.iconOrigin !== "file" && form.iconOrigin !== "monogram";
+  const urlHost = form.source === "web" ? hostOf(form.url) : null;
+  useEffect(() => {
+    if (!wantsSiteIcon || !urlHost) {
+      siteIconRequest.current++;
+      if (siteIcon.status !== "idle") setSiteIcon({ status: "idle" });
+      if (form.iconOrigin === "site") dropSiteIcon();
+      return;
+    }
+    if (siteIcon.status !== "idle" && siteIcon.host === urlHost) return;
+    const request = ++siteIconRequest.current;
+    const timer = setTimeout(() => {
+      setSiteIcon({ status: "loading", host: urlHost });
+      void backend
+        .fetchSiteIcon(form.url)
+        .then(async (found) => {
+          const preview = await backend.readIconPreview(found.path);
+          if (request !== siteIconRequest.current) return;
+          setForm((f) => ({ ...f, icon: found.path, iconOrigin: "site" }));
+          setIconPreview(preview);
+          setSiteIcon({ status: "found", host: urlHost, size: found.size });
+        })
+        .catch(() => {
+          if (request !== siteIconRequest.current) return;
+          dropSiteIcon();
+          setSiteIcon({ status: "none", host: urlHost });
+        });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [wantsSiteIcon, urlHost]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const localIssues = useMemo(() => checkInput(form, os, snapshot.apps, editing?.id ?? null), [form, os, snapshot.apps, editing?.id]);
   // Server issues cover file checks; drop them once the field changes.
@@ -118,8 +180,27 @@ export function AppEditorDialog() {
       setIconPreview(null);
       setServerIssues((s) => [...s, { field: "icon", message: errorMessage(e), severity: "error" }]);
     }
-    setField("icon", path);
+    siteIconRequest.current++;
+    setForm((f) => ({ ...f, icon: path, iconOrigin: "file" }));
   };
+  /** Back to no icon; the lookup above runs again if site icons apply. */
+  function dropSiteIcon(origin: AppInput["iconOrigin"] = null) {
+    setForm((f) => ({ ...f, icon: null, iconOrigin: origin }));
+    setIconPreview(null);
+    setServerIssues((s) => s.filter((i) => i.field !== "icon"));
+  }
+  const iconNote = (() => {
+    if (form.iconOrigin === "file") return "PNG, JPG, WebP, SVG, ICO or ICNS.";
+    if (form.iconOrigin === "site" && siteIcon.status === "found") {
+      const size = siteIcon.size ? `, ${siteIcon.size} × ${siteIcon.size}` : "";
+      const soft = siteIcon.size !== null && siteIcon.size < 64 ? ". It is small, so it may look soft" : "";
+      return `The icon of ${siteIcon.host}${size}${soft}.`;
+    }
+    if (form.iconOrigin === "site") return "The site's own icon.";
+    if (siteIcon.status === "loading") return `Looking for the icon of ${siteIcon.host}…`;
+    if (siteIcon.status === "none") return `${siteIcon.host} doesn't offer a usable icon, so the app gets this monogram.`;
+    return "Without an image, the app gets this monogram.";
+  })();
 
   const submit = async () => {
     setSubmitted(true);
@@ -308,31 +389,49 @@ export function AppEditorDialog() {
                 Icon
               </span>
               <div className="icon-picker">
-                <AppIcon app={{ name: form.name || "?" }} src={iconPreview} size="lg" />
+                <span className={siteIcon.status === "loading" ? "icon-picker__preview is-loading" : "icon-picker__preview"}>
+                  <AppIcon app={{ name: form.name || "?" }} src={iconPreview} size="lg" />
+                </span>
                 <div className="stack stack--sm" style={{ gap: 6 }}>
                   <div className="row">
                     <Button size="sm" icon={<ImagePlus size={14} />} onClick={() => void pickIcon()} aria-describedby="app-icon-label">
-                      {form.icon ? "Change…" : "Choose…"}
+                      {form.iconOrigin === "file" ? "Change…" : "Choose image…"}
                     </Button>
-                    {form.icon && (
+                    {form.iconOrigin === "file" && (
+                      <Button size="sm" variant="ghost" onClick={() => dropSiteIcon()}>
+                        Remove
+                      </Button>
+                    )}
+                    {form.iconOrigin === "site" && (
+                      <Button size="sm" variant="ghost" onClick={() => dropSiteIcon("monogram")}>
+                        Use monogram
+                      </Button>
+                    )}
+                    {form.iconOrigin === "monogram" && siteIconsOn && form.source === "web" && (
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={() => {
-                          setField("icon", null);
-                          setIconPreview(null);
+                          setSiteIcon({ status: "idle" });
+                          dropSiteIcon();
                         }}
                       >
-                        Use default
+                        Use site icon
                       </Button>
                     )}
                   </div>
-                  <p className="field__help">PNG, JPG, WebP, SVG, ICO or ICNS.</p>
+                  <p className="field__help" aria-live="polite">
+                    {iconNote}
+                  </p>
                 </div>
               </div>
               <FieldMessages messages={messagesFor("icon")} />
-              {!form.icon && (
-                <p className="field__help">Without one, a neutral default icon is used. Nativy never sends the address to logo services.</p>
+              {form.source === "web" && form.iconOrigin !== "file" && (
+                <p className="field__help">
+                  {siteIconsOn
+                    ? "Nativy asks the site itself for its icon, never a logo service."
+                    : "Site icons are turned off in Settings."}
+                </p>
               )}
             </div>
           </div>

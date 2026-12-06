@@ -180,6 +180,40 @@ pub fn base64(bytes: &[u8]) -> String {
     out
 }
 
+/// Decode standard or URL-safe base64; whitespace and padding are optional.
+pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' | b' ' | b'\n' | b'\r' | b'\t' => continue,
+            _ => return None,
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+/// reqwest is built without a TLS provider (the updater plugin's choice);
+/// install the same one it installs, before Nativy's own requests.
+pub fn ensure_tls_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -187,5 +221,14 @@ mod tests {
         assert_eq!(super::base64(b"Man"), "TWFu");
         assert_eq!(super::base64(b"Ma"), "TWE=");
         assert_eq!(super::base64(b"M"), "TQ==");
+    }
+
+    #[test]
+    fn base64_round_trip() {
+        for input in [&b""[..], b"M", b"Ma", b"Man", b"\x00\xff\x10 hello"] {
+            assert_eq!(super::base64_decode(&super::base64(input)).as_deref(), Some(input));
+        }
+        assert_eq!(super::base64_decode("TW Fu\n"), Some(b"Man".to_vec()));
+        assert_eq!(super::base64_decode("TW*u"), None);
     }
 }

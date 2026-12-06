@@ -6,8 +6,10 @@ use crate::builder;
 use crate::envcheck;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    ActiveBuildInfo, AppEntry, AppInput, AppStatus, EnvReport, FieldIssue, PlatformInfo, Settings, Snapshot,
+    ActiveBuildInfo, AppEntry, AppInput, AppStatus, EnvReport, FieldIssue, IconOrigin, PlatformInfo, Settings, Snapshot,
+    SourceKind,
 };
+use crate::siteicon;
 use crate::pake;
 use crate::state::AppState;
 use crate::store;
@@ -61,6 +63,16 @@ fn normalized_url(input: &AppInput) -> String {
     }
 }
 
+/// What an app's icon is, from the icon and the origin the editor sent.
+fn icon_origin(icon: &Option<String>, requested: Option<IconOrigin>) -> Option<IconOrigin> {
+    match (icon, requested) {
+        (Some(_), Some(IconOrigin::Site)) => Some(IconOrigin::Site),
+        (Some(_), _) => Some(IconOrigin::File),
+        (None, Some(IconOrigin::Monogram)) => Some(IconOrigin::Monogram),
+        (None, _) => None,
+    }
+}
+
 #[tauri::command]
 pub fn create_app(state: State<'_, AppState>, input: AppInput) -> AppResult<AppEntry> {
     check_or_fail(&state, &input, None)?;
@@ -75,6 +87,7 @@ pub fn create_app(state: State<'_, AppState>, input: AppInput) -> AppResult<AppE
         name: input.name.trim().to_string(),
         source: input.source,
         url: normalized_url(&input),
+        icon_origin: icon_origin(&icon, input.icon_origin),
         icon,
         options: input.options,
         custom_css: input.custom_css,
@@ -109,11 +122,13 @@ pub fn update_app(state: State<'_, AppState>, id: String, input: AppInput) -> Ap
         }
     };
     let url = normalized_url(&input);
+    let origin = icon_origin(&icon, input.icon_origin);
     state.update_app(&id, move |a| {
         let changed = a.name != input.name.trim()
             || a.url != url
             || a.source != input.source
             || a.icon != icon
+            || a.icon_origin != origin
             || a.options != input.options
             || a.custom_css != input.custom_css
             || a.custom_js != input.custom_js;
@@ -122,6 +137,7 @@ pub fn update_app(state: State<'_, AppState>, id: String, input: AppInput) -> Ap
         a.source = input.source;
         a.url = url;
         a.icon = icon;
+        a.icon_origin = origin;
         a.options = input.options;
         a.custom_css = input.custom_css;
         a.custom_js = input.custom_js;
@@ -173,9 +189,59 @@ pub fn delete_app(
     store::save(&state.paths, &lib)
 }
 
+/// Start a build. An app without an icon first gets the site's own icon
+/// (unless turned off); failing that, `monogram` (a PNG, base64, drawn by
+/// the UI) so the built app looks like it does in Nativy.
 #[tauri::command]
-pub fn build_app(handle: AppHandle, id: String) -> AppResult<AppEntry> {
-    builder::start(&handle, &id)
+pub async fn build_app(handle: AppHandle, id: String, monogram: Option<String>) -> AppResult<AppEntry> {
+    let state = handle.state::<AppState>();
+    let app = state.app(&id)?;
+    let wants_site_icon = app.icon.is_none()
+        && app.icon_origin != Some(IconOrigin::Monogram)
+        && app.source == SourceKind::Web
+        && state.lib().settings.site_icons
+        && !state.any_building();
+    let mut note = None;
+    if wants_site_icon {
+        let fetched = siteicon::fetch(&app.url, &state.paths.fetched_icons_dir).await;
+        note = Some(match fetched {
+            Ok(found) => {
+                let stored = store::import_icon(&state.paths, &id, &found.path)?;
+                let _ = std::fs::remove_file(&found.path);
+                state.update_app(&id, |a| {
+                    a.icon = Some(stored);
+                    a.icon_origin = Some(IconOrigin::Site);
+                })?;
+                let size = found.size.map(|s| format!(", {s}x{s}")).unwrap_or_default();
+                format!("[nativy] Icon: the site's own icon, from {}{size}.", found.host)
+            }
+            Err(e) => format!("[nativy] Icon: none found ({}), using the monogram.", e.message),
+        });
+    }
+    let monogram_file = pake::monogram_path(&state.paths, &id);
+    match monogram.as_deref().and_then(util::base64_decode) {
+        Some(png) if png.starts_with(b"\x89PNG") => {
+            std::fs::create_dir_all(state.paths.app_work_dir(&id))?;
+            util::atomic_write(&monogram_file, &png)?;
+        }
+        _ => {
+            let _ = std::fs::remove_file(&monogram_file);
+        }
+    }
+    let entry = builder::start(&handle, &id)?;
+    if let Some(note) = note {
+        builder::log_note(&handle, &id, &note);
+    }
+    Ok(entry)
+}
+
+/// Fetch a site's own icon for the editor's preview. It is kept in a
+/// separate folder until the app is saved.
+#[tauri::command]
+pub async fn fetch_site_icon(state: State<'_, AppState>, url: String) -> AppResult<siteicon::SiteIcon> {
+    let url = validate::normalize_web_url(&url).map_err(AppError::invalid)?;
+    let dir = state.paths.fetched_icons_dir.clone();
+    siteicon::fetch(&url, &dir).await
 }
 
 #[tauri::command]
@@ -383,12 +449,7 @@ pub async fn app_changelog(version: String) -> AppResult<String> {
     if version.is_empty() || version.len() > 32 || !version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
         return Err(AppError::new("INVALID_INPUT", format!("Invalid version: {version}")));
     }
-    // reqwest is built without a TLS provider; install the same one the
-    // updater plugin installs before its own requests.
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
+    util::ensure_tls_provider();
     let url = format!("https://raw.githubusercontent.com/{APP_REPO}/v{version}/CHANGELOG.md");
     let fail = |e: reqwest::Error| AppError::new("NETWORK", format!("Could not load the changelog: {e}"));
     let client = reqwest::Client::builder()

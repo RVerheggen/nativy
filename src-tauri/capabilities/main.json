@@ -56,6 +56,7 @@
     "allow-build-app",
     "allow-cancel-build",
     "allow-quit-app",
+    "allow-fetch-site-icon",
     "allow-launch-app",
     "allow-reveal-app",
     "allow-reveal-path",

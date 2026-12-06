@@ -9,6 +9,7 @@ mod envcheck;
 mod error;
 mod models;
 mod pake;
+mod siteicon;
 mod state;
 mod store;
 mod util;
@@ -53,6 +54,7 @@ pub fn run() {
             commands::read_icon_preview,
             commands::app_changelog,
             commands::quit_app,
+            commands::fetch_site_icon,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {

@@ -6,6 +6,7 @@ import type {
   EnvReport,
   FieldIssue,
   Settings,
+  SiteIcon,
   Snapshot,
 } from "./types";
 
@@ -29,7 +30,11 @@ export interface Backend {
   createApp(input: AppInput): Promise<AppEntry>;
   updateApp(id: string, input: AppInput): Promise<AppEntry>;
   deleteApp(id: string, removeOutputs: boolean, resetData: boolean): Promise<void>;
-  buildApp(id: string): Promise<AppEntry>;
+  /** Start a build. `monogram` (PNG, base64) is the icon for an app that
+   *  has none and gets no site icon. */
+  buildApp(id: string, monogram?: string): Promise<AppEntry>;
+  /** Fetch a site's own icon (never from logo services) for the editor. */
+  fetchSiteIcon(url: string): Promise<SiteIcon>;
   cancelBuild(): Promise<void>;
   launchApp(id: string): Promise<void>;
   revealApp(id: string): Promise<void>;

@@ -4,6 +4,12 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 
 ## Unreleased
 
+### Added
+- Apps use the website's own icon when you don't pick an image. Nativy asks only the site itself, never a logo service. The editor shows the icon as soon as you enter the address, and **Use monogram** keeps the letter instead. Turn it off in Settings under **Use each site's own icon**.
+
+### Changed
+- An app without an icon now gets the same monogram in its window and taskbar as in Nativy, instead of a generic window symbol. Existing apps pick up their site's icon, or the monogram, the next time you build them.
+
 ## 0.1.2 (2026-12-06)
 
 ### Changed

@@ -110,11 +110,22 @@ pub fn prepare(paths: &Paths, app: &AppEntry, os: &str, build_dir: &Path) -> App
         }
     }
 
-    let icon = app.icon.clone().unwrap_or_else(|| paths.default_icon.to_string_lossy().into_owned());
+    // No icon of its own: the monogram Nativy shows for the app (drawn by the
+    // UI, see `monogram_path`), else the neutral default.
+    let monogram = monogram_path(paths, &app.id);
+    let icon = app.icon.clone().unwrap_or_else(|| {
+        if monogram.is_file() { monogram } else { paths.default_icon.clone() }.to_string_lossy().into_owned()
+    });
     let config = config_json(app, os, &icon, &inject);
     let config_file = work.join("pake.config.json");
     util::atomic_write(&config_file, serde_json::to_string_pretty(&config)?.as_bytes())?;
     Ok(PreparedBuild { build_dir: build_dir.to_path_buf(), config_file })
+}
+
+/// Where the UI's monogram for an app without an icon is written before a
+/// build, so the built app looks like it does in Nativy.
+pub fn monogram_path(paths: &Paths, app_id: &str) -> PathBuf {
+    paths.app_work_dir(app_id).join("monogram.png")
 }
 
 /// Map an app onto Pake's config-file keys. Values equal to Pake's defaults
@@ -451,6 +462,7 @@ mod tests {
             source: SourceKind::Web,
             url: "example.com".into(),
             icon: None,
+            icon_origin: None,
             options: AppOptions::default(),
             custom_css: String::new(),
             custom_js: String::new(),

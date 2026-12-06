@@ -6,7 +6,7 @@ It is built with Tauri 2, Rust, Vite, React and TypeScript. The apps it creates 
 
 ## What it does
 
-- Create an app from a URL, a local HTML file or a folder with `index.html`. Give it a name and an icon.
+- Create an app from a URL, a local HTML file or a folder with `index.html`. Give it a name and an icon, or let it use the site's own icon (fetched from the site, never from logo services) or its monogram.
 - Configure every pake-cli option worth exposing: window size and behaviour, tray, global shortcut, link handling, custom CSS/JS, downloads, privacy, proxy and packaging. Options arrive in groups, and risky ones carry a warning. Options for other platforms are shown, labelled, and marked as having no effect here.
 - Build with a live log, cancel at any time, then launch the app, reveal the installer, rebuild or remove it.
 - Reset an app's data (cookies, storage, window state) on every platform.
@@ -20,7 +20,7 @@ Nativy covers the gaps the [feature audit](FEATURE_AUDIT.md) found. [FEATURES.md
 | --- | --- |
 | Version drift | Pins pake-cli **3.21.0**. It uses a global `pake` only on the same 3.21 line, otherwise `npx pake-cli@3.21.0`. |
 | Config | One `--config <file> --json` file per build. It uses the camelCase keys from Pake's schema and absolute paths only. |
-| Privacy | Always passes an icon, so pake-cli never sends the site's address to third-party logo services. |
+| Privacy | Always passes an icon, so pake-cli never sends the site's address to third-party logo services. Without an image of your own, Nativy fetches the site's icon from the site itself (its HTML, web app manifest or `/favicon.ico`), else uses the app's monogram. |
 | Identity | Generates a stable `identifier` once per app, so renaming keeps the app's data. |
 | Launching | Always sets `keepBinary`, so Nativy can start the built app. |
 | Outputs | Each build gets its own folder. Pake writes `<name>.<ext>` into the working directory and overwrites silently. |

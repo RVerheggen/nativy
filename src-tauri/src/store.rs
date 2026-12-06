@@ -29,6 +29,9 @@ pub struct Paths {
     /// `CARGO_TARGET_DIR` for every build, shared between builds.
     pub cargo_target_dir: PathBuf,
     pub default_icon: PathBuf,
+    /// Site icons fetched for the editor, until the app is saved (they are
+    /// then copied into `icons_dir`). Kept apart from `icons_dir` on purpose.
+    pub fetched_icons_dir: PathBuf,
 }
 
 impl Paths {
@@ -47,6 +50,7 @@ impl Paths {
             logs_dir: data_dir.join("logs"),
             work_dir: data_dir.join("work"),
             default_icon: data_dir.join("icons").join("default-icon.svg"),
+            fetched_icons_dir: cache_root.join("fetched-icons"),
             cargo_target_dir: cache_root.join("cargo-target"),
             default_output_dir,
             data_dir,

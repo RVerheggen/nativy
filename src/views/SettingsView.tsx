@@ -136,6 +136,13 @@ export function SettingsView() {
         )}
 
         <SwitchRow
+          id="site-icons"
+          checked={s.siteIcons}
+          onChange={(v) => save({ siteIcons: v })}
+          label="Use each site's own icon"
+          description="Apps without an image get the icon the website itself offers, else a monogram. Nativy asks only the site, never a logo service."
+        />
+        <SwitchRow
           id="notify"
           checked={s.notifyOnComplete}
           onChange={(v) => save({ notifyOnComplete: v })}

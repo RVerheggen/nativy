@@ -131,6 +131,7 @@ export interface AppEntry {
   source: SourceKind;
   url: string;
   icon: string | null;
+  iconOrigin: IconOrigin | null;
   options: AppOptions;
   customCss: string;
   customJs: string;
@@ -142,11 +143,24 @@ export interface AppEntry {
   updatedAt: number;
 }
 
+/** Where an app's icon comes from. `null` without an icon: the site's icon
+ *  once a build fetches it, else the monogram. */
+export type IconOrigin = "file" | "site" | "monogram";
+
+/** A site's own icon, fetched from the site itself. */
+export interface SiteIcon {
+  path: string;
+  /** Pixels; null for SVG (scales) or when the size is unknown. */
+  size: number | null;
+  host: string;
+}
+
 export interface AppInput {
   name: string;
   source: SourceKind;
   url: string;
   icon: string | null;
+  iconOrigin: IconOrigin | null;
   options: AppOptions;
   customCss: string;
   customJs: string;
@@ -162,6 +176,8 @@ export interface Settings {
   cliCustomPath: string;
   notifyOnComplete: boolean;
   useCnMirror: boolean;
+  /** Give apps without an image the site's own icon. */
+  siteIcons: boolean;
 }
 
 export interface Snapshot {

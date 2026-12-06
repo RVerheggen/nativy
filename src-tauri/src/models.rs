@@ -212,8 +212,12 @@ pub struct AppEntry {
     /// A web URL, or an absolute path when `source` is `Local`.
     pub url: String,
     /// Absolute path of Nativy's private copy of the icon. `None` uses the
-    /// generated default icon.
+    /// site's icon (fetched at build time) or the monogram.
     pub icon: Option<String>,
+    /// Where `icon` came from. `None` with an icon means a file (libraries
+    /// from before 0.1.3).
+    #[serde(default)]
+    pub icon_origin: Option<IconOrigin>,
     #[serde(default)]
     pub options: AppOptions,
     /// Inline CSS, written to a file and passed through `inject`.
@@ -243,14 +247,27 @@ pub struct AppInput {
     pub source: SourceKind,
     pub url: String,
     /// Path to an icon file. A path outside Nativy's icon store is copied in;
-    /// `None` uses the default icon.
+    /// `None` uses the site's icon or the monogram.
     pub icon: Option<String>,
+    #[serde(default)]
+    pub icon_origin: Option<IconOrigin>,
     #[serde(default)]
     pub options: AppOptions,
     #[serde(default)]
     pub custom_css: String,
     #[serde(default)]
     pub custom_js: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IconOrigin {
+    /// An image the user chose.
+    File,
+    /// The site's own icon, fetched by Nativy.
+    Site,
+    /// The user chose the monogram over the site's icon (no `icon`).
+    Monogram,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -285,6 +302,8 @@ pub struct Settings {
     pub notify_on_complete: bool,
     /// Sets `PAKE_USE_CN_MIRROR=1` (R-PKG-8).
     pub use_cn_mirror: bool,
+    /// Give apps without an image the site's own icon, fetched from the site.
+    pub site_icons: bool,
 }
 
 impl Default for Settings {
@@ -296,6 +315,7 @@ impl Default for Settings {
             cli_custom_path: String::new(),
             notify_on_complete: true,
             use_cn_mirror: false,
+            site_icons: true,
         }
     }
 }

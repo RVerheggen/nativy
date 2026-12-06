@@ -28,7 +28,7 @@ Nativy must support:
 - Creating desktop applications from arbitrary website URLs.
 - Creating desktop applications from a **local HTML file or a folder containing `index.html`** (Pake supports both).
 - Custom application names, validated before the build against Pake's rules (Linux is stricter).
-- Custom application icons from PNG, JPG, WebP, SVG, ICO or ICNS. Nativy always supplies the icon itself, so Pake never sends the hostname to third-party logo services. An explicit "fetch the site's icon" action is allowed.
+- Custom application icons from PNG, JPG, WebP, SVG, ICO or ICNS. Nativy always supplies the icon itself, so Pake never sends the hostname to third-party logo services. Without an image of its own, a web app gets the site's own icon, fetched by Nativy from the site itself (the icons its HTML and web app manifest declare, then `/favicon.ico`); otherwise the monogram Nativy shows for it. **Settings → Use each site's own icon** turns this off; the editor offers **Use monogram** per app.
 - A **stable application identifier** per app, generated once by Nativy and kept across renames, so that app data and upgrades survive.
 - Custom window dimensions, including minimum width and height.
 - Configurable window decorations (hidden title bar on macOS, frameless on Windows/Linux).

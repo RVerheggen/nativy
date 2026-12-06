@@ -24,6 +24,7 @@ pub fn input_from_entry(app: &AppEntry) -> AppInput {
         source: app.source,
         url: app.url.clone(),
         icon: app.icon.clone(),
+        icon_origin: app.icon_origin,
         options: app.options.clone(),
         custom_css: app.custom_css.clone(),
         custom_js: app.custom_js.clone(),
@@ -289,6 +290,13 @@ pub fn stop_and_wait(handle: &AppHandle, timeout: std::time::Duration) -> bool {
         util::kill_tree(pid);
     }
     state.wait_until_idle(timeout)
+}
+
+/// Add a line of Nativy's own to an app's build log, and show it live.
+pub fn log_note(handle: &AppHandle, app_id: &str, line: &str) {
+    let state = handle.state::<AppState>();
+    append_log(&state.paths.log_file(app_id), line);
+    let _ = handle.emit(EVENT_LOG, BuildLogEvent { app_id: app_id.to_string(), line: line.to_string() });
 }
 
 /// Event asking the window to confirm quitting while a build runs.

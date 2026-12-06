@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getBackend, type Backend } from "./backend";
 import type { AppEntry, AppInput, Settings, Snapshot } from "./types";
 import { errorMessage } from "./types";
+import { renderMonogram } from "./monogram";
 import { useToast } from "../components/overlays";
 
 export type Route = { name: "apps" } | { name: "app"; id: string } | { name: "settings" } | { name: "about" };
@@ -119,9 +120,12 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       toast({ tone: "error", title, text: errorMessage(e) });
       throw e;
     };
-    const buildApp = async (id: string) => {
+    const buildApp = async (id: string, entry?: AppEntry) => {
       setLiveLogs((l) => ({ ...l, [id]: [] }));
-      const app = await backend.buildApp(id).catch(report("Could not start the build"));
+      // Without an icon the build may get the site's; if not, this monogram.
+      const known = entry ?? snapshot.apps.find((a) => a.id === id);
+      const monogram = known && !known.icon ? await renderMonogram(known.name).catch(() => undefined) : undefined;
+      const app = await backend.buildApp(id, monogram).catch(report("Could not start the build"));
       replaceApp(app);
       setSnapshot((s) => (s ? { ...s, building: { appId: id, startedAt: Date.now() } } : s));
     };
@@ -136,7 +140,7 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       async createApp(input, build) {
         const app = await backend.createApp(input);
         setSnapshot((s) => (s ? { ...s, apps: [...s.apps, app] } : s));
-        if (build) await buildApp(app.id).catch(() => {});
+        if (build) await buildApp(app.id, app).catch(() => {});
         return app;
       },
       async updateApp(id, input) {

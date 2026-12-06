@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fetch-site-icon"
+description = "Enables the fetch_site_icon command without any pre-configured scope."
+commands.allow = ["fetch_site_icon"]
+
+[[permission]]
+identifier = "deny-fetch-site-icon"
+description = "Denies the fetch_site_icon command without any pre-configured scope."
+commands.deny = ["fetch_site_icon"]

@@ -1,0 +1,319 @@
+# Plan: Nativy's own runtime
+
+Status: **proposal**, not started. Written 2026-12-08 on the `rewrite-plan` branch.
+
+Today Nativy runs pake-cli, which compiles a new Rust/Tauri app for every app the user makes. This plan replaces that with **one runtime, compiled once per platform in Nativy's CI**. Nativy creates each app by copying the runtime and writing a config file next to it.
+
+The runtime is a fork of Pake's Rust/JS runtime (`src-tauri/` in Pake 3.21.0). Nativy changes it where Pake's design causes the problems listed in [FEATURE_AUDIT.md §13](FEATURE_AUDIT.md#13-found-in-use-saved-state-and-quirks-that-override-settings).
+
+Naming: this is route **B** from the conversation of 2026-12-07 ("Nativy's own runtime"). In [FEATURE_AUDIT.md §12](FEATURE_AUDIT.md#12-conclusions-for-nativy) terms, it combines route A (a prebuilt template) with route C (modified Pake source).
+
+## Contents
+
+1. [Goals and non-goals](#1-goals-and-non-goals)
+2. [What Pake's runtime template already gives us](#2-what-pakes-runtime-template-already-gives-us)
+3. [Architecture](#3-architecture)
+4. [Runtime changes](#4-runtime-changes)
+5. [Creating an app, per platform](#5-creating-an-app-per-platform)
+6. [Content blocking](#6-content-blocking)
+7. [Licensing and trademark](#7-licensing-and-trademark)
+8. [CI and releases](#8-ci-and-releases)
+9. [Migrating existing apps](#9-migrating-existing-apps)
+10. [Phases](#10-phases)
+11. [Keeping up with Pake](#11-keeping-up-with-pake)
+12. [Risks](#12-risks)
+13. [Decisions needed](#13-decisions-needed)
+
+---
+
+## 1. Goals and non-goals
+
+**Goals**
+- **Creating an app takes seconds, not minutes.** There is no Rust compile, and so no Node, Rust, MSVC/WiX or Xcode tools on the user's machine. The environment check and most build failures go away.
+- **Real ad and tracker blocking** (Pake's content blocking), with filter lists that stay current.
+- **The runtime-template features** the CLI can't reach (FEATURE_AUDIT §6): launch at login, AppUserModelID, the site-style toggle, the macOS back/forward buttons, the transparent title bar, hiding the Dock icon, and later browser extensions.
+- **Fix §13 by design**, instead of working around it from outside:
+  - the whole site gets the app's functions (IPC);
+  - settings win over saved state;
+  - one pixel unit;
+  - scripts and styles go in early;
+  - shortcut errors are reported;
+  - start-up doesn't wait for the page.
+- **Runtime updates without rebuilding.** When Nativy updates, it can refresh the runtime of every app it made, including security fixes.
+
+**Non-goals**
+- Installers as the default output. Apps are installed per user straight from Nativy (section 5). Exporting an installer to share an app can come later.
+- Changing Nativy's UI beyond what the new flow needs.
+- Supporting pake-cli builds forever. They stay available during the transition only (section 9).
+
+## 2. What Pake's runtime template already gives us
+
+Pake 3.21.0 already has a `runtime-template` Cargo feature. It is used by the closed-source Pake desktop app and never by the CLI. With it, the binary reads a `pake-runtime/` folder when it starts: `Contents/Resources/pake-runtime` on macOS, next to the executable elsewhere.
+
+| File | What it does | Notes |
+| --- | --- | --- |
+| `pake.json` | The whole `PakeConfig`. It replaces the compiled one; nothing is merged. | Many fields have no default, so a partial file is rejected. |
+| `app.json` | `{ identifier, productName }` | The identifier drives the data dirs, window state, single instance, AUMID and autostart. |
+| `custom.js` | Injected as is, last of the page scripts. | There is no CSS file, and no `DOMContentLoaded` wrapping (the CLI adds that). |
+| tray image | `system_tray_path`, relative to the folder. | Falls back to the compiled icon. |
+| `extensions/*/manifest.json` | Unpacked WebExtensions. | Windows and macOS 15.4+. Every permission is auto-granted. |
+
+**What it does not cover.** These are still decided at compile time or by the bundle, so Nativy must handle them per app or change them in the fork:
+
+- **macOS identity.**
+  - Bundle id, Dock and menu name, the WebKit data store (`~/Library/WebKit/<CFBundleIdentifier>`), notifications and privacy permissions all follow **Info.plist**, not `app.json`.
+  - The app menu says "Pake" and "About Pake" (`menu.rs:51-57`).
+- **Windows exe resources.** The icon and VERSIONINFO (name, version) are in the exe. Pake re-applies the exe's own icon to the window.
+- **Linux window icon.** It is the compiled template icon.
+- **Version, CSP and headers.** Including the `--wasm` COOP/COEP headers.
+- **Local-file apps** (`SourceKind::Local`). Pake embeds the files at compile time (`frontendDist`), so a prebuilt runtime can't show a local folder.
+- **Content blocking.** The filter lists are compiled in with `include_bytes!` from `../filters/*.txt.gz`. They are not in the npm package, so the feature doesn't build from it.
+- **Errors.** A bad config makes the runtime `eprintln` and exit. On Windows (GUI subsystem) the user sees nothing.
+
+## 3. Architecture
+
+```
+nativy (MIT)                         nativy-runtime (GPL-3.0, fork of Pake's src-tauri)
+├─ UI: library, editor, settings     ├─ reads <app>/nativy/app.json at start
+├─ creates apps:                     ├─ windows, tray, shortcuts, downloads, ...
+│   copy runtime → write config      ├─ content blocking (lists from Nativy's cache)
+│   → brand → sign → register        └─ reports config errors in a native dialog
+├─ updates filter lists
+└─ refreshes app runtimes on update
+```
+
+**Two parts, two licences.**
+- Nativy stays MIT.
+- The runtime is GPL-3.0, because it is modified Pake.
+
+They talk only through files: the app config and the filter-list cache. That is the same arm's-length boundary Nativy has with pake-cli today.
+
+**Where the runtime code lives.** The recommendation is a `runtime/` folder in this repo, with its own `LICENSE` (GPL-3.0) and `Cargo.toml`, as a separate crate and not part of Nativy's crate. One repo keeps CI, versions and releases simple for a one-person project, and the folder makes the licence boundary clear. The alternative is a separate `nativy-runtime` repo (see section 13).
+
+**Shipping the runtime.** Each Nativy installer carries the runtime for its own platform and architecture, as a Tauri resource. Size per platform:
+
+| Platform | Runtime size |
+| --- | --- |
+| Windows | about 8–12 MB |
+| macOS (universal) | about 20 MB |
+| Linux | about 10 MB |
+
+**Versioning.**
+- The runtime has its own version, written into every app's config.
+- Nativy knows which runtime each app has, and offers **Update apps** after a Nativy update brings a newer runtime.
+- An update copies the new binary over the old one and re-signs. The data dirs stay, because the identifier does not change.
+
+## 4. Runtime changes
+
+What the fork changes relative to Pake, in order of value.
+
+### 4.1 Configuration at launch
+- One file, `nativy/app.json`, with a `schemaVersion`. Every field has a default, so Nativy writes only what differs from the defaults.
+- It replaces `pake.json` and `app.json`. Unknown keys are ignored, with a warning in a log file, so an older runtime can read a newer config.
+- Identity comes from the config:
+  - identifier
+  - name
+  - version
+  - window and tray icon file (Linux and macOS read it from the folder; Windows also patches the exe, section 5)
+  - the macOS menu name
+- **Errors are shown, not swallowed.** A missing or broken config opens a native message box ("This app's settings are damaged. Open Nativy to repair it.") and writes `nativy/last-error.txt`, which Nativy reads.
+
+### 4.2 Fixes for §13, by design
+
+| §13 problem | Fix in the runtime |
+| --- | --- |
+| IPC is granted only to the exact origin of the address (twitch.tv vs www.twitch.tv). | Grant the **registrable domain** (`*.twitch.tv`), plus any extra domains listed in the config. Then `siteicon::landing_address` is no longer needed for this. |
+| Window state, the last page and `htmlZoom` win over a changed setting. | Store a hash of the settings next to each saved value. Drop the saved value when its setting changed. Remove `sync_saved_state` and `zoom_script` from Nativy. |
+| Width and Height are physical pixels on Windows only. | Logical pixels everywhere. |
+| Injected files run late (`DOMContentLoaded`, after Pake's own code). | Load custom CSS natively (`nativy/custom.css`, inserted at document start and kept across navigations). Custom JS gets a `runAt` choice: `start` or `ready`. |
+| A bad activation shortcut fails silently. | Validate at start, log it and show it in Nativy. One shared parser list (the runtime's) replaces the copies in `validate.rs` and `validation.ts`. |
+| Start-up waits for the page (up to 3 s). | Show the window at once with the site's colour or the last title-bar colour, then load. |
+| A new ad-hoc signature with every build (macOS). | Already fixed in Nativy (`macsign.rs`); the runtime copy is signed the same way (section 5). |
+
+### 4.3 Other changes
+- **Local-file apps.** Serve the app's folder (`<app>/nativy/site/`) through a custom protocol at runtime, instead of embedding it at compile time.
+- **Feature flags become config.** `content-blocking` is always compiled in, and turned on per app.
+  - `macos-proxy` is compiled in; the runtime requires macOS 14 or later, as Pake apps already do.
+  - The `--wasm` headers are applied by the protocol handler for local apps. For web apps, check what WebView2 and WebKit allow, because they can't set response headers on remote pages.
+- **Extensions: don't auto-grant permissions.** Pake grants every permission an extension asks for. Show them in Nativy when the user adds an extension, and grant only what the user accepted.
+- **Pake marks removed** (trademark, section 7):
+  - "About Pake" and "Built with Pake" in the menu;
+  - the `pake-` binary prefix;
+  - the `com.pake.` defaults;
+  - the default icon.
+
+  The About window states the factual attribution instead.
+- **Keep the rest as Pake has it:**
+  - link policy
+  - downloads
+  - notifications
+  - find
+  - fullscreen
+  - auth popups
+  - passkeys
+  - tray
+  - multi-window
+  - proxy
+  - user agent
+
+## 5. Creating an app, per platform
+
+Nativy does this in Rust, with no compiler. The target time is under 5 s, most of it copying and signing.
+
+**Common steps**
+1. Copy the runtime for this platform into the app's folder.
+2. Write `nativy/app.json`, `custom.css`, `custom.js`, the icons and, for local apps, `site/`.
+3. Brand it (below).
+4. Sign it (macOS; Windows optional).
+5. Register it with the OS: shortcut, menu entry, uninstall entry.
+
+The identifier stays stable across renames, as today.
+
+### Windows
+- **Location:** `%LOCALAPPDATA%\Programs\Nativy Apps\<name>\`. This is per user, so there is no UAC prompt.
+- **Branding:** patch the exe's icon group and VERSIONINFO (ProductName, FileDescription, versions) with `BeginUpdateResource`/`UpdateResource` (Win32, through the `windows` crate, already in the dependency tree through Tauri). Convert the PNG to a multi-size ICO first.
+- **Start menu shortcut** (`.lnk`, through `IShellLink`) with the AppUserModelID set, so taskbar grouping and toasts use the app's identity.
+- **Uninstall entry** under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\<identifier>`. It points at Nativy (`nativy.exe --uninstall <id>`), or at a small uninstall script in the app folder.
+- **SmartScreen:** an unsigned, locally created exe has no Mark of the Web, so SmartScreen doesn't warn. Defender may scan a freshly patched exe once.
+- **WebView2** is part of Windows 11 and recent Windows 10, so there is no bootstrapper. Nativy checks the version at start, as Pake's installer did.
+
+### macOS
+- **Location:** `~/Applications/<name>.app` by default, so no admin password is needed. `/Applications` is optional.
+- **Bundle:** a template `.app` with the runtime binary. Nativy writes `Contents/Info.plist`:
+  - `CFBundleIdentifier`, `CFBundleName`, `CFBundleDisplayName`, versions;
+  - camera and microphone strings when they are on;
+  - ATS as Pake has it.
+
+  It also writes `Contents/Resources/AppIcon.icns` (built from the PNG with a small pure-Rust ICNS writer) and `Contents/Resources/nativy/`.
+- **Signing:** `codesign --force --options runtime --entitlements <generated> --sign <macsign identity>`. Entitlements are generated per app (camera, microphone). Signing comes last, after every file is in place. This is already proven in CI by `macsign::tests`.
+- **Gatekeeper:** apps made on the Mac carry no quarantine flag, so there is no warning. Notarization isn't needed.
+- **Registration:** Launch Services picks up the app in `~/Applications` by itself. Nativy runs `lsregister -f` to make it show at once.
+
+### Linux
+- **Location:** `~/.local/share/nativy/apps/<identifier>/`.
+- **Branding:** no binary editing. The runtime reads its icon from the folder (section 4.1).
+- **Registration:**
+  - `~/.local/share/applications/<identifier>.desktop` with `Exec`, `Icon`, and a `StartupWMClass` that matches the runtime's window class;
+  - the icons in `~/.local/share/icons/hicolor/<size>/apps/`;
+  - `update-desktop-database` when it is there.
+- **Requirement:** WebKitGTK 4.1 and the other system libraries the runtime links against. The runtime is built against a stable baseline: Ubuntu 22.04 in CI, matching Tauri's guidance.
+
+### Export (later)
+"Share this app" makes a portable zip (Windows, Linux) or a `.dmg` (`hdiutil`, macOS). It is not part of the first release.
+
+## 6. Content blocking
+
+Pake compiles the lists into the binary, so they go stale within days. The fork loads them at runtime instead:
+
+- **Nativy keeps the lists in a shared cache** (`<Nativy data dir>/filters/`):
+  - EasyList, EasyPrivacy, AdGuard Cookie Notices, EasyList China, uBO Unbreak;
+  - the same sources as Pake's `filters/sources.json`.
+
+  Nativy downloads them on first use, then checks for updates once a day when an app with blocking is created or Nativy starts. It uses conditional requests (ETag or Last-Modified) from the list publishers only, with nothing personal in the request.
+- **The runtime reads the cache** when it starts, and falls back to a copy shipped with the runtime when the cache is missing. On macOS and Linux it compiles WebKit content rules once per list version and caches them.
+- **Per app:** the groups the user picks (ads, trackers, cookie notices, regional), plus a per-site **Allow** list for sites that break.
+- **Be honest in the UI:**
+  - YouTube video ads and Twitch stitched ads are not blocked, because there are no scriptlets;
+  - Windows doesn't block top-level or iframe document loads;
+  - cookie banners are only partly covered.
+
+  This follows FEATURE_AUDIT §8 and the `FEATURES.md` rule against over-claiming.
+- **Licences:** the lists are GPL-3.0 or CC BY-SA, and the adblock engine is MPL-2.0. Credit them in the About window and in `THIRD_PARTY.md`.
+
+## 7. Licensing and trademark
+
+- **The runtime is GPL-3.0.** It is modified Pake, so Pake's output exception doesn't apply. **Apps Nativy creates are GPL-3.0 too.**
+  - For apps people make for themselves, this changes nothing.
+  - It matters only when someone shares an app and wants to keep it closed-source.
+  - Say so in the README and in the export dialog when that comes.
+- **Obligations when shipping the runtime** inside Nativy's installer:
+  - include the GPL-3.0 text and Pake's copyright notice;
+  - point to the exact runtime source (this repo, at the release tag);
+  - keep Pake's `LICENSE-EXCEPTION` out of the runtime folder, since it no longer applies.
+
+  The runtime's About window and each app's `nativy/LICENSE.txt` carry the notice and the link.
+- **Nativy itself stays MIT.** It is a separate program that only exchanges files with the runtime. This is a reading of the licences, not legal advice.
+- **Trademark:**
+  - no Pake name or logo as Nativy's own;
+  - factual attribution only ("based on Pake by tw93, GPL-3.0");
+  - every Pake mark removed from generated apps (section 4.3).
+
+## 8. CI and releases
+
+- **A new `runtime` job** in `ci.yml` and `release.yml`, for each target:
+  - Windows x64 and arm64;
+  - macOS universal (`aarch64` plus `x86_64`, `lipo`);
+  - Linux x64 and arm64.
+
+  It builds with `--release` and runs the runtime's tests. Its artifact goes into Nativy's Tauri `resources` before Nativy is bundled.
+- **The filter-list fallback** is fetched in CI at release time and shipped with the runtime.
+- **macOS:** the runtime binary inside Nativy's bundle is signed with Nativy's release certificate (`MACOS_CERTIFICATE`). Each app copy is re-signed on the user's Mac with the local identity.
+- **End-to-end tests become possible in CI on all three platforms**, because creating an app no longer compiles anything. Create an app pointing at a local test page, launch it, and check that:
+  - the IPC grant works across subdomains;
+  - a changed setting wins over saved state;
+  - custom CSS is applied before first paint;
+  - the window opens at the logical size.
+
+  This turns FEATURE_AUDIT §13.3 into automated checks.
+
+## 9. Migrating existing apps
+
+Apps built through pake-cli keep working. Nativy offers **Move to the new runtime** per app, or for all apps:
+
+- **Identifier:** kept, so the window state and `app_data_dir` carry over.
+- **Logins and cookies:**
+  - **Windows and Linux:** pake-cli apps keep their WebView profile under `<config dir>/<productName>`, while runtime apps use `<config dir>/<identifier>`. Nativy moves the profile folder, or the fork reads the old path when the new one is missing.
+  - **macOS:** the WebKit store follows the bundle id, which stays the same, so nothing moves.
+- **Old installs:**
+  - Windows MSI apps are installed per machine. Nativy runs their uninstaller (`msiexec /x {ProductCode}`, with a UAC prompt) after the new copy works, and asks first.
+  - macOS apps in `/Applications` are replaced.
+  - Linux deb and rpm packages need the package manager. Nativy shows the command rather than running it.
+- **The pake-cli path stays for one or two releases**, behind **Settings → Build with pake-cli (legacy)**. Then it is removed, together with `envcheck.rs`, the build queue's compile handling and the Node/Rust requirements.
+
+## 10. Phases
+
+Each phase ends in something that can be tried. Windows comes first because it is the only platform that can be tested locally; macOS and Linux follow through CI and someone with a Mac or Linux machine.
+
+| # | Phase | Done when |
+| --- | --- | --- |
+| 0 | **Spike** on the `rewrite-plan` branch: build Pake's `runtime-template` unmodified on Windows (with the five filter lists from Pake's repo), then make an app by copying the exe and writing `pake-runtime/`. | A twitch.tv app opens, with Ctrl+W working. Creation time and start-up time are measured against a pake-cli build. |
+| 1 | **Fork and identity:** `runtime/` crate, GPL licence, `nativy/app.json` with defaults and error dialogs, identity from config, Pake marks removed. Windows creation: exe icon and VERSIONINFO patch, shortcut with AUMID, uninstall entry. | Nativy creates, launches, renames, updates and removes a Windows app with no compiler installed. |
+| 2 | **§13 fixes** (section 4.2) and custom CSS/JS at document start, with automated tests. | The §13.3 checks pass in CI on Windows. |
+| 3 | **macOS and Linux creation** (section 5), with signing through `macsign`. | Created apps pass the CI end-to-end tests on all three platforms. One manual check on a real Mac. |
+| 4 | **Content blocking** with Nativy's list cache, per-app groups and the allow list. | Blocking works on a test page in CI on all three platforms. The lists update without recreating apps. |
+| 5 | **Nativy UI:** instant creation (the queue and build log become a short progress step), **Update apps**, migration, and the legacy pake-cli setting. | The 0.2.0 release. |
+| 6 | **Template features:** launch at login, site-style toggle, the macOS title-bar extras, Dock icon, then extensions with permission prompts. | One by one, in later 0.2.x releases. |
+| 7 | **Remove the pake-cli path.** | The 0.3.0 release. |
+
+## 11. Keeping up with Pake
+
+- The fork starts from Pake **V3.21.0** (commit `705f738`, the audited source). `runtime/UPSTREAM.md` records the commit it is based on.
+- For each Pake release:
+  - diff its `src-tauri/` against that commit;
+  - take the fixes that apply;
+  - note anything skipped and why.
+
+  Security fixes come first.
+- Keep the fork's changes in a few clearly marked places (config loading, identity, IPC grant, saved state, script injection), so upstream merges stay small.
+- New quirks still go into FEATURE_AUDIT §13 (see the project memory on Pake quirks).
+
+## 12. Risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| **Upkeep:** Nativy now owns a 15,000-line runtime. | Upstream fixes must be ported by hand. | Small, marked changes (section 11). Track Pake releases. Most features stay Pake's code. |
+| **macOS and Linux can't be tested locally.** | Bugs found late. | CI end-to-end tests from phase 3; a manual check per release on a real Mac. |
+| **Windows exe patching** (icon, version) goes wrong, or antivirus dislikes freshly changed exes. | Broken or flagged apps. | Use only the documented `UpdateResource` API, verify the exe still starts in CI, and fall back to the unpatched icon (the window icon is still set at runtime). |
+| **WebView2 or WebKitGTK version differences** on user machines. | Features missing at runtime. | Check versions at start and say what is missing, as Pake does for content blocking on older WebView2. |
+| **The GPL on generated apps** surprises someone who wants to sell an app. | A licensing complaint. | State it clearly in the README and the export dialog. |
+| **Filter-list hosts** change or rate-limit. | Stale or missing lists. | The fallback copy ships with the runtime, and the conditional requests are cheap. |
+| **Migration** loses logins. | Users have to sign in again. | Move the profiles (section 9), test it in phase 5, and keep the old app until the new one has started once. |
+
+## 13. Decisions needed
+
+1. **Monorepo or a separate repo** for the runtime. Recommended: a `runtime/` folder in this repo.
+2. **Where apps are installed:** per user by default, as in section 5, or let the user pick a folder.
+3. **The runtime's name** in the About window and in process names: for example `Nativy Runtime`, with the binary named after each app.
+4. **Minimum versions:** macOS 14 (as Pake), Windows 10 21H2+ with WebView2, and WebKitGTK 4.1.
+5. **The export formats** wanted later: portable zip, dmg, or none.
+6. **Start the spike (phase 0)** now, on this branch.

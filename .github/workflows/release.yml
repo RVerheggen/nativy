@@ -55,7 +55,7 @@ jobs:
         run: |
           # The id comes from the create call: the release list can take a
           # moment to show a new draft.
-          id=$(gh api "repos/$GH_REPO/releases" -f tag_name="v$VERSION" -f target_commitish="$GITHUB_SHA"             -f name="Nativy v$VERSION" -F body=@release-notes.md -F draft=true --jq .id)
+          id=$(gh api "repos/$GH_REPO/releases" -f tag_name="v$VERSION" -f target_commitish="$GITHUB_SHA" -f name="Nativy v$VERSION" -F body=@release-notes.md -F draft=true --jq .id)
           [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::Could not create the draft (got: $id)."; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
 

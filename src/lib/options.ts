@@ -118,7 +118,7 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     key: "hideWindowDecorations", label: "Frameless window", group: "window", kind: "bool", platforms: ["windows", "linux"],
-    help: "No title bar or border; drag the 20 px strip at the top. There is no resize border. macOS uses a hidden title bar instead.",
+    help: "No title bar or border; drag the 20 px strip at the top. Close with Ctrl+W or Alt+F4, quit with Ctrl+Q. There is no resize border. macOS uses a hidden title bar instead.",
   },
 
   // Behaviour

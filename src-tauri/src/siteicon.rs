@@ -226,6 +226,50 @@ fn declared_size(sizes: &str, kind: &str, href: &str) -> Option<u32> {
         .max()
 }
 
+/// The address a packaged app should open, when `page` redirects to the same
+/// host with or without `www.`, or from http to https: `page` with that
+/// scheme and host. Pake lets only pages on the exact origin of the app's
+/// address use the app's functions (closing with Ctrl+W, zoom, dragging a
+/// frameless window, downloads), so an app built with "twitch.tv" that lands
+/// on "www.twitch.tv" lost all of them. `None` when there is no such redirect
+/// or the site can't be reached; other redirects, such as to a sign-in or
+/// consent page, are not followed.
+pub async fn landing_address(page: &str) -> Option<String> {
+    util::ensure_tls_provider();
+    let page_url = Url::parse(page).ok()?;
+    if !matches!(page_url.scheme(), "http" | "https") {
+        return None;
+    }
+    let client = reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .timeout(Duration::from_secs(6))
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .build()
+        .ok()?;
+    let resp = client.get(page_url.clone()).send().await.ok()?;
+    let landed = resp.url().clone();
+    drop(resp);
+    adopt_redirect(&page_url, &landed).map(|u| u.to_string())
+}
+
+/// `page` moved to `landed`'s scheme and host, if `landed` is the same host
+/// give or take `www.` and the same scheme or http to https; else `None`.
+fn adopt_redirect(page: &Url, landed: &Url) -> Option<Url> {
+    let (from, to) = (page.host_str()?, landed.host_str()?);
+    let bare = |h: &str| h.strip_prefix("www.").unwrap_or(h).to_ascii_lowercase();
+    let scheme_ok = page.scheme() == landed.scheme() || (page.scheme() == "http" && landed.scheme() == "https");
+    if bare(from) != bare(to) || !scheme_ok || page.port() != landed.port() {
+        return None;
+    }
+    if page.scheme() == landed.scheme() && from.eq_ignore_ascii_case(to) {
+        return None;
+    }
+    let mut moved = page.clone();
+    moved.set_scheme(landed.scheme()).ok()?;
+    moved.set_host(Some(to)).ok()?;
+    Some(moved)
+}
+
 /// Whether two addresses belong to the same site: "www.tweakers.net" and
 /// "tweakers.net" do, "myprivacy.dpgmedia.nl" doesn't. Without the public
 /// suffix list, a common second level under a country code (co.uk, com.au)
@@ -467,6 +511,20 @@ mod tests {
                 Err(e) => println!("{site}: {} ({})", e.message, e.code),
             }
         }
+    }
+
+    #[test]
+    fn adopts_only_www_and_https_redirects() {
+        let moved = |a: &str, b: &str| adopt_redirect(&Url::parse(a).unwrap(), &Url::parse(b).unwrap()).map(|u| u.to_string());
+        assert_eq!(moved("https://twitch.tv/", "https://www.twitch.tv/"), Some("https://www.twitch.tv/".into()));
+        assert_eq!(moved("https://www.example.com/app?x=1", "https://example.com/"), Some("https://example.com/app?x=1".into()));
+        assert_eq!(moved("http://example.com/", "https://www.example.com/"), Some("https://www.example.com/".into()));
+        // Already there, or somewhere else: keep the address.
+        assert_eq!(moved("https://www.twitch.tv/", "https://www.twitch.tv/directory"), None);
+        assert_eq!(moved("https://mail.google.com/", "https://accounts.google.com/signin"), None);
+        assert_eq!(moved("https://example.com/", "https://consent.example.com/"), None);
+        assert_eq!(moved("https://example.com/", "http://www.example.com/"), None);
+        assert_eq!(moved("https://example.com:8443/", "https://www.example.com/"), None);
     }
 
     #[test]

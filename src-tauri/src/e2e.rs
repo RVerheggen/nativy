@@ -124,7 +124,7 @@ fn e2e_settings_app() {
         identifier: "app.nativy.settingstest".into(),
         name: "Nativy Settings".into(),
         source: SourceKind::Web,
-        url: "https://example.com/".into(),
+        url: std::env::var("NATIVY_E2E_URL").unwrap_or_else(|_| "https://example.com/".into()),
         icon: None,
         icon_origin: None,
         options: AppOptions {
@@ -166,7 +166,15 @@ fn e2e_settings_app() {
     let cli = pake::resolve_cli(&settings).expect("resolve pake-cli");
     let build_dir = root.join("out").join("build");
     let _ = std::fs::remove_dir_all(&build_dir);
-    let prepared = pake::prepare(&paths, &app, os, &build_dir).expect("prepare build");
+    // As a real build does (builder::begin): open where the address lands.
+    let built = match tauri::async_runtime::block_on(crate::siteicon::landing_address(&app.url)) {
+        Some(address) => {
+            println!("address: {} goes to {address}", app.url);
+            AppEntry { url: address, ..app.clone() }
+        }
+        None => app.clone(),
+    };
+    let prepared = pake::prepare(&paths, &built, os, &build_dir).expect("prepare build");
     println!("config: {}", std::fs::read_to_string(&prepared.config_file).unwrap());
 
     let started = std::time::Instant::now();

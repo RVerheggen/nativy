@@ -72,7 +72,9 @@ pub fn validate_for_build(state: &AppState, app: &AppEntry, os: &str) -> AppResu
     Ok(())
 }
 
-pub fn start(handle: &AppHandle, app_id: &str) -> AppResult<AppEntry> {
+/// `address`, when given, is the address the app is built to open instead
+/// of the one saved (see `siteicon::landing_address`).
+pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>) -> AppResult<AppEntry> {
     let state = handle.state::<AppState>();
     let os = std::env::consts::OS;
     if state.active().is_some() {
@@ -86,7 +88,10 @@ pub fn start(handle: &AppHandle, app_id: &str) -> AppResult<AppEntry> {
     let started_at = util::now_ms();
     let app_root = app_output_root(&settings, &state.paths.default_output_dir, &app);
     let build_dir = app_root.join(format!("build-{started_at}"));
-    let prepared = pake::prepare(&state.paths, &app, os, &build_dir)?;
+    let prepared = match address {
+        Some(address) => pake::prepare(&state.paths, &AppEntry { url: address.to_string(), ..app.clone() }, os, &build_dir)?,
+        None => pake::prepare(&state.paths, &app, os, &build_dir)?,
+    };
 
     let log_path = state.paths.log_file(&app.id);
     let command = format!("{} --config \"{}\" --json", cli.display, prepared.config_file.display());
@@ -433,13 +438,20 @@ async fn begin(handle: &AppHandle, app_id: &str) -> AppResult<()> {
             Err(e) => format!("[nativy] Icon: none found ({}), using the monogram.", e.message),
         });
     }
+    let address = match app.source {
+        SourceKind::Web => siteicon::landing_address(&app.url).await,
+        SourceKind::Local => None,
+    };
     // It runs now, so it no longer waits; unless it was taken out meanwhile.
     if !dequeue(handle, app_id) {
         return Err(AppError::new("DEQUEUED", "Taken out of the queue."));
     }
-    start(handle, app_id)?;
+    start(handle, app_id, address.as_deref())?;
     if let Some(note) = note {
         log_note(handle, app_id, &note);
+    }
+    if let Some(address) = &address {
+        log_note(handle, app_id, &format!("[nativy] Address: {} goes to {address}, so the app opens there.", app.url));
     }
     Ok(())
 }

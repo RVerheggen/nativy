@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
-      notes: ${{ steps.notes.outputs.body }}
+      release_id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/checkout@v7
       - id: version
@@ -35,13 +35,7 @@ jobs:
           REF: ${{ github.ref }}
         run: bash .github/scripts/check-release.sh
       - name: Release notes from CHANGELOG.md
-        id: notes
-        run: |
-          {
-            echo "body<<END_OF_RELEASE_NOTES"
-            bash .github/scripts/release-notes.sh "${{ steps.version.outputs.version }}"
-            echo "END_OF_RELEASE_NOTES"
-          } >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/release-notes.sh "${{ steps.version.outputs.version }}" > release-notes.md
       - name: Signing secrets are configured
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -49,6 +43,20 @@ jobs:
         run: |
           [[ -n "$KEY" ]] || { echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret (see README, Releases)."; exit 1; }
           [[ -n "$MACOS_CERT" ]] || { echo "::error::Add the MACOS_CERTIFICATE secret (see README, Releases)."; exit 1; }
+      # One draft, made here. Left to the build jobs, each one looked for the
+      # draft at the same moment, found none and made its own, which split
+      # the files (and latest.json) over two drafts.
+      - name: Create the draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Nativy v$VERSION" --notes-file release-notes.md
+          id=$(gh api "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"v$VERSION\" and .draft) | .id")
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::Could not find the new draft (got: $id)."; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     needs: preflight
@@ -111,10 +119,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: v__VERSION__
-          releaseName: Nativy v__VERSION__
-          releaseBody: ${{ needs.preflight.outputs.notes }}
-          releaseDraft: true
+          releaseId: ${{ needs.preflight.outputs.release_id }}
+          tagName: v${{ needs.preflight.outputs.version }}
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json

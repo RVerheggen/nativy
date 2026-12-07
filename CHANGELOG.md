@@ -7,6 +7,9 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 ### Fixed
 - Apps for a site that sends you on to `www.` (or from http to https), such as twitch.tv, lost Ctrl+W, Ctrl+Q, zoom, dragging a frameless window, downloads and notifications. The app only grants those to pages on its exact address. Nativy now builds the app with the address the site sends you to; the address you entered stays as it is. Rebuild such an app to fix it.
 
+### Releases
+- The release workflow creates the draft once, before the builds. The build jobs each made their own when they finished together, which split the files and `latest.json` over two drafts.
+
 ## 0.1.4 (2026-12-07)
 
 ### Fixed

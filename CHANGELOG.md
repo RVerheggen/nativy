@@ -2,6 +2,11 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Changed
+- On macOS, Nativy signs every app it builds with a certificate it makes on your Mac, instead of a signature that changed with every build. A rebuilt app now keeps its camera, microphone and keychain permissions. No Apple account is needed. The certificate stays in a keychain of Nativy's own; codesign never asks for your password. Apps built before this ask for those permissions once more after their next rebuild.
+
 ## 0.1.5 (2026-12-07)
 
 ### Fixed

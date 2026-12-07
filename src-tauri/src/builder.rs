@@ -106,13 +106,15 @@ pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>) -> AppResu
         ),
     );
 
+    let signing = if os == "macos" { signing_identity(&state.paths.data_dir, &log_path) } else { None };
+
     let mut child = {
         // Hold the slot while spawning so two clicks cannot start two builds.
         let mut active = state.active();
         if active.is_some() {
             return Err(AppError::busy());
         }
-        let child = pake::spawn(&cli, &prepared, &state.paths, &settings)?;
+        let child = pake::spawn(&cli, &prepared, &state.paths, &settings, signing.as_deref())?;
         *active = Some(ActiveBuild {
             app_id: app.id.clone(),
             pid: child.id(),
@@ -172,6 +174,28 @@ pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>) -> AppResu
     });
 
     Ok(updated)
+}
+
+/// macOS: the identity every app is signed with, so a rebuilt app keeps its
+/// permissions (see `macsign`). When it cannot be set up, the build goes on
+/// and Pake signs ad hoc, as before. A signing identity set in Nativy's own
+/// environment wins.
+fn signing_identity(data_dir: &Path, log_path: &Path) -> Option<String> {
+    if std::env::var_os("APPLE_SIGNING_IDENTITY").is_some() {
+        append_log(log_path, "[nativy] Signing: using APPLE_SIGNING_IDENTITY from Nativy's environment.");
+        return None;
+    }
+    match crate::macsign::prepare(&data_dir.join("signing")) {
+        Ok(identity) => {
+            let made = if identity.created { ", made on this Mac just now" } else { "" };
+            append_log(log_path, &format!("[nativy] Signing as \"{}\" ({}{made}).", crate::macsign::NAME, identity.hash));
+            Some(identity.hash)
+        }
+        Err(e) => {
+            append_log(log_path, &format!("[nativy] Signing: {e} The app is signed ad hoc instead."));
+            None
+        }
+    }
 }
 
 fn finish(

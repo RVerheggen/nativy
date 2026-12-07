@@ -67,7 +67,7 @@ fn e2e_build_with_pake_cli() {
     println!("config: {}", std::fs::read_to_string(&prepared.config_file).unwrap());
 
     let started = std::time::Instant::now();
-    let mut child = pake::spawn(&cli, &prepared, &paths, &settings).expect("spawn pake-cli");
+    let mut child = pake::spawn(&cli, &prepared, &paths, &settings, None).expect("spawn pake-cli");
     let stderr = child.stderr.take().unwrap();
     let log = std::thread::spawn(move || {
         let mut lines = 0usize;
@@ -178,7 +178,7 @@ fn e2e_settings_app() {
     println!("config: {}", std::fs::read_to_string(&prepared.config_file).unwrap());
 
     let started = std::time::Instant::now();
-    let mut child = pake::spawn(&cli, &prepared, &paths, &settings).expect("spawn pake-cli");
+    let mut child = pake::spawn(&cli, &prepared, &paths, &settings, None).expect("spawn pake-cli");
     let stderr = child.stderr.take().unwrap();
     let log = std::thread::spawn(move || pake::stream_lines(stderr, |l| println!("  | {l}")));
     let mut stdout = String::new();

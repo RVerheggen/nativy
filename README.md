@@ -43,7 +43,7 @@ These limits come from Pake and are shown in the app (About, app details, and ne
 - Windows: no taskbar badge.
 - Windows/Linux: keyboard shortcuts live in the page, so they stop working after the app navigates to another site.
 - A proxy must be http or socks5. On macOS it only works when the app is built on macOS 14 or later.
-- Builds are unsigned, so SmartScreen and Gatekeeper warn the first time an app is opened.
+- Apps are not signed by a publisher. On Windows, SmartScreen may warn the first time an app is opened. On macOS, Nativy signs each app with a certificate it makes on your Mac (in a keychain of its own, `Nativy Local App Signing`), so a rebuilt app keeps its camera, microphone and keychain permissions. Gatekeeper does not warn for apps built on your Mac, but does when you copy one to another Mac.
 
 ## Develop
 

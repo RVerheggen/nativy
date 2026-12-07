@@ -7,6 +7,7 @@ mod commands;
 mod e2e;
 mod envcheck;
 mod error;
+mod macsign;
 mod models;
 mod pake;
 mod siteicon;

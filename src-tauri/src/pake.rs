@@ -296,8 +296,16 @@ pub fn config_json(app: &AppEntry, os: &str, icon: &str, inject: &[String]) -> V
 }
 
 /// Start pake-cli. stdout/stderr are piped; on Unix the child leads its own
-/// process group so cancellation can signal the whole tree.
-pub fn spawn(cli: &CliCommand, prepared: &PreparedBuild, paths: &Paths, settings: &Settings) -> AppResult<Child> {
+/// process group so cancellation can signal the whole tree. `signing` is the
+/// macOS identity for the Tauri bundler (see `macsign`); without it, Pake
+/// signs ad hoc.
+pub fn spawn(
+    cli: &CliCommand,
+    prepared: &PreparedBuild,
+    paths: &Paths,
+    settings: &Settings,
+    signing: Option<&str>,
+) -> AppResult<Child> {
     std::fs::create_dir_all(&paths.cargo_target_dir)?;
     let mut cmd = util::command(&cli.program);
     cmd.args(&cli.prefix_args)
@@ -315,6 +323,9 @@ pub fn spawn(cli: &CliCommand, prepared: &PreparedBuild, paths: &Paths, settings
         cmd.env("PAKE_USE_CN_MIRROR", "1");
     } else {
         cmd.env_remove("PAKE_USE_CN_MIRROR");
+    }
+    if let Some(identity) = signing {
+        cmd.env("APPLE_SIGNING_IDENTITY", identity);
     }
     #[cfg(unix)]
     {

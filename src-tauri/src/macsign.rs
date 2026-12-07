@@ -67,6 +67,9 @@ pub fn prepare(dir: &Path) -> Result<Identity, String> {
 /// create both when either is missing or broken.
 pub fn ensure(dir: &Path) -> Result<Identity, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
+    // The keychain tools record the path as given; resolve links (such as
+    // /var to /private/var) so every lookup names the same file.
+    let dir = &std::fs::canonicalize(dir).map_err(|e| format!("Could not find {}: {e}", dir.display()))?;
     let keychain = dir.join(KEYCHAIN);
     let password = std::fs::read_to_string(dir.join(PASSWORD)).ok().map(|p| p.trim().to_string());
     if let (true, Some(password)) = (keychain.exists(), password.filter(|p| !p.is_empty())) {
@@ -247,7 +250,8 @@ mod tests {
         );
     }
 
-    /// On a real Mac: make the identity, sign a program with it without any
+    /// On a real Mac: make the identity, sign a program with it the way the
+    /// Tauri bundler does (by hash, through the search list) without any
     /// prompt, and get the same identity back the second time. Compiled
     /// everywhere so every platform's checks cover it; runs in macOS CI.
     #[test]
@@ -255,26 +259,42 @@ mod tests {
     fn signs_with_a_stable_identity() {
         let dir = std::env::temp_dir().join(format!("nativy-macsign-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let first = ensure(&dir).expect("create the identity");
+        let first = prepare(&dir).expect("create the identity");
         assert!(first.created);
-        let second = ensure(&dir).expect("reuse the identity");
+        let second = prepare(&dir).expect("reuse the identity");
         assert!(!second.created);
         assert_eq!(first.hash, second.hash);
 
         let program = dir.join("true");
         std::fs::copy("/usr/bin/true", &program).expect("copy a program");
-        let signed = Command::new("codesign")
-            .args(["--force", "--options", "runtime", "--sign", &first.hash, "--keychain"])
-            .arg(&first.keychain)
-            .arg(&program)
-            .output()
-            .expect("run codesign");
+        let sign = |identity: &str, keychain: bool| {
+            let mut cmd = Command::new("codesign");
+            cmd.args(["--force", "--options", "runtime", "--sign", identity]);
+            if keychain {
+                cmd.arg("--keychain").arg(&first.keychain);
+            }
+            let out = cmd.arg(&program).output().expect("run codesign");
+            format!("{} {}", out.status, String::from_utf8_lossy(&out.stderr).trim())
+        };
+        // Other ways to name it, only to explain a failure.
+        let by_name = sign(NAME, false);
+        let by_keychain = sign(&first.hash, true);
+        let by_hash = sign(&first.hash, false);
         let details = Command::new("codesign").arg("-dvv").arg(&program).output().expect("run codesign -d");
+        let details = String::from_utf8_lossy(&details.stderr).into_owned();
+        let report = |args: &[&str]| {
+            let out = Command::new(SECURITY).args(args).output().expect("run security");
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let context = format!(
+            "by hash: {by_hash}\nby name: {by_name}\nwith --keychain: {by_keychain}\nsearch list:\n{}\nidentities:\n{}",
+            report(&["list-keychains", "-d", "user"]),
+            report(&["find-identity", "-p", "codesigning"]),
+        );
         let _ = Command::new(SECURITY).arg("delete-keychain").arg(&first.keychain).output();
         let _ = std::fs::remove_dir_all(&dir);
 
-        assert!(signed.status.success(), "codesign failed: {}", String::from_utf8_lossy(&signed.stderr));
-        let details = String::from_utf8_lossy(&details.stderr);
-        assert!(details.contains(&format!("Authority={NAME}")), "{details}");
+        assert!(by_hash.starts_with("exit status: 0"), "{context}");
+        assert!(details.contains(&format!("Authority={NAME}")), "{details}\n{context}");
     }
 }

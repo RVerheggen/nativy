@@ -29,7 +29,7 @@ Naming: this is route **B** from the conversation of 2026-12-07 ("Nativy's own r
 ## 1. Goals and non-goals
 
 **Goals**
-- **Creating an app takes seconds, not minutes.** There is no Rust compile, and so no Node, Rust, MSVC/WiX or Xcode tools on the user's machine. The environment check and most build failures go away.
+- **Creating an app takes seconds, not minutes.** There is no Rust compile, so the user's machine needs none of the build tools Pake's docs list: Node 22, Rust, Visual Studio Build Tools with the Windows SDK, Xcode tools, or the Linux `-dev` packages. The environment check and most build failures go away.
 - **Real ad and tracker blocking** (Pake's content blocking), with filter lists that stay current.
 - **The runtime-template features** the CLI can't reach (FEATURE_AUDIT §6): launch at login, AppUserModelID, the site-style toggle, the macOS back/forward buttons, the transparent title bar, hiding the Dock icon, and later browser extensions.
 - **Fix §13 by design**, instead of working around it from outside:
@@ -122,7 +122,7 @@ What the fork changes relative to Pake, in order of value.
 
 | §13 problem | Fix in the runtime |
 | --- | --- |
-| IPC is granted only to the exact origin of the address (twitch.tv vs www.twitch.tv). | Grant the **registrable domain** (`*.twitch.tv`), plus any extra domains listed in the config. Then `siteicon::landing_address` is no longer needed for this. |
+| IPC is granted only to the exact origin of the address (twitch.tv vs www.twitch.tv). Pake does this on purpose: its docs say login redirects and other origins must not get native permissions. | Grant the **registrable domain** (`*.twitch.tv`), worked out with the Public Suffix List so that, for example, two `github.io` sites stay separate. Add any extra domains the user lists in the config. Login and other sites on different domains still get nothing. Then `siteicon::landing_address` is no longer needed for this. See 4.4 for the limits. |
 | Window state, the last page and `htmlZoom` win over a changed setting. | Store a hash of the settings next to each saved value. Drop the saved value when its setting changed. Remove `sync_saved_state` and `zoom_script` from Nativy. |
 | Width and Height are physical pixels on Windows only. | Logical pixels everywhere. |
 | Injected files run late (`DOMContentLoaded`, after Pake's own code). | Load custom CSS natively (`nativy/custom.css`, inserted at document start and kept across navigations). Custom JS gets a `runAt` choice: `start` or `ready`. |
@@ -131,7 +131,7 @@ What the fork changes relative to Pake, in order of value.
 | A new ad-hoc signature with every build (macOS). | Already fixed in Nativy (`macsign.rs`); the runtime copy is signed the same way (section 5). |
 
 ### 4.3 Other changes
-- **Local-file apps.** Serve the app's folder (`<app>/nativy/site/`) through a custom protocol at runtime, instead of embedding it at compile time.
+- **Local-file apps.** Serve the app's folder (`<app>/nativy/site/`) through a custom protocol at runtime, instead of embedding it at compile time. Keep Pake's two forms: a folder with `index.html` at its root, or a single HTML file, optionally with the files next to it. Pake doesn't support history-mode routing for local apps; the protocol handler can, by serving `index.html` for paths that aren't files.
 - **Feature flags become config.** `content-blocking` is always compiled in, and turned on per app.
   - `macos-proxy` is compiled in; the runtime requires macOS 14 or later, as Pake apps already do.
   - The `--wasm` headers are applied by the protocol handler for local apps. For web apps, check what WebView2 and WebKit allow, because they can't set response headers on remote pages.
@@ -155,6 +155,14 @@ What the fork changes relative to Pake, in order of value.
   - multi-window
   - proxy
   - user agent
+
+### 4.4 Keep Pake's safety rules for the page bridge
+
+Pake's [advanced-usage docs](https://github.com/tw93/Pake/blob/main/docs/advanced-usage.md#container-communication) set rules the fork keeps (read on 2026-12-08, last changed upstream on 2026-11-30):
+
+- **`window.__TAURI__` stays hidden from websites.** It exists only for bundled local pages and for injected scripts that name it, because some sites (DeepSeek among them) treat it as an unofficial client and show a warning. Pake reaches its own commands through a private bridge. The fork keeps that, and keeps the `__TAURI__` alias that Nativy's validation already warns about.
+- **The wider grant in 4.2 covers only what a page needs:** closing and minimising, zoom, fullscreen, dragging a frameless window, downloads, notifications, and opening links in the browser. Nothing that reads files or runs programs. Each command is checked again in Rust.
+- **Commands are fixed at compile time.** Custom commands need `generate_handler!`, the command manifest in `build.rs` and `capabilities/default.json`. A prebuilt runtime can't take new Rust commands per app, so Nativy offers none. Custom JS can still call the commands above.
 
 ## 5. Creating an app, per platform
 
@@ -196,7 +204,7 @@ The identifier stays stable across renames, as today.
   - `~/.local/share/applications/<identifier>.desktop` with `Exec`, `Icon`, and a `StartupWMClass` that matches the runtime's window class;
   - the icons in `~/.local/share/icons/hicolor/<size>/apps/`;
   - `update-desktop-database` when it is there.
-- **Requirement:** WebKitGTK 4.1 and the other system libraries the runtime links against. The runtime is built against a stable baseline: Ubuntu 22.04 in CI, matching Tauri's guidance.
+- **Requirement:** WebKitGTK 4.1 and the other system libraries the runtime links against: the runtime packages, not the `-dev` packages and compilers that pake-cli builds need today (Pake's docs list about 16 packages). The runtime is built against a stable baseline: Ubuntu 22.04 in CI, matching Tauri's guidance.
 
 ### Export (later)
 "Share this app" makes a portable zip (Windows, Linux) or a `.dmg` (`hdiutil`, macOS). It is not part of the first release.
@@ -245,7 +253,7 @@ Pake compiles the lists into the binary, so they go stale within days. The fork 
   - macOS universal (`aarch64` plus `x86_64`, `lipo`);
   - Linux x64 and arm64.
 
-  It builds with `--release` and runs the runtime's tests. Its artifact goes into Nativy's Tauri `resources` before Nativy is bundled.
+  It builds with `--release` and runs the runtime's tests, including the Rust tests carried over from Pake. Its artifact goes into Nativy's Tauri `resources` before Nativy is bundled.
 - **The filter-list fallback** is fetched in CI at release time and shipped with the runtime.
 - **macOS:** the runtime binary inside Nativy's bundle is signed with Nativy's release certificate (`MACOS_CERTIFICATE`). Each app copy is re-signed on the user's Mac with the local identity.
 - **End-to-end tests become possible in CI on all three platforms**, because creating an app no longer compiles anything. Create an app pointing at a local test page, launch it, and check that:

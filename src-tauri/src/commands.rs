@@ -266,8 +266,8 @@ pub fn launch_app(state: State<'_, AppState>, handle: AppHandle, id: String) -> 
     let target = launch_target(&app).ok_or_else(|| {
         AppError::new("NOT_BUILT", format!("{} has no build to launch.", app.name)).with_hint("Build the app first.")
     })?;
-    // In case the app saved its title bar state since the build.
-    appdata::sync_window_decorations(&handle, &app);
+    // In case the app saved state since the build that overrides a setting.
+    appdata::sync_saved_state(&handle, &app);
     let mut cmd = if OS == "macos" && target.extension().map(|e| e == "app").unwrap_or(false) {
         let mut c = std::process::Command::new("open");
         c.arg(&target);

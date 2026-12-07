@@ -181,17 +181,19 @@ pub fn check_proxy(v: &str) -> Option<String> {
     None
 }
 
+// Exactly what the packaged app's shortcut parser (global-hotkey 0.8)
+// accepts; anything else is ignored at run time without a word.
 const MODIFIERS: [&str; 12] = [
-    "cmdorctrl", "commandorcontrol", "cmd", "command", "super", "meta", "ctrl", "control", "alt",
-    "option", "shift", "altgr",
+    "cmdorctrl", "cmdorcontrol", "commandorctrl", "commandorcontrol", "cmd", "command", "super", "ctrl",
+    "control", "alt", "option", "shift",
 ];
 
-const NAMED_KEYS: [&str; 40] = [
-    "space", "enter", "return", "tab", "escape", "esc", "backspace", "delete", "insert", "home",
+const NAMED_KEYS: [&str; 39] = [
+    "space", "enter", "tab", "escape", "esc", "backspace", "delete", "insert", "home",
     "end", "pageup", "pagedown", "up", "down", "left", "right", "arrowup", "arrowdown",
     "arrowleft", "arrowright", "minus", "equal", "comma", "period", "slash", "backslash",
     "semicolon", "quote", "backquote", "bracketleft", "bracketright", "printscreen", "scrolllock",
-    "pause", "capslock", "numlock", "plus", "audiovolumeup", "audiovolumedown",
+    "pause", "capslock", "numlock", "audiovolumeup", "audiovolumedown", "audiovolumemute",
 ];
 
 fn key_ok(key: &str) -> bool {
@@ -498,6 +500,12 @@ mod tests {
         assert!(check_shortcut("K").is_some());
         assert!(check_shortcut("Ctrl+Shift").is_some());
         assert!(check_shortcut("Ctrl++").is_some());
+        // Only what the packaged app can use.
+        assert!(check_shortcut("CmdOrControl+Shift+F9").is_none());
+        assert!(check_shortcut("CommandOrCtrl+Space").is_none());
+        assert!(check_shortcut("Meta+K").is_some());
+        assert!(check_shortcut("AltGr+K").is_some());
+        assert!(check_shortcut("Ctrl+Return").is_some());
     }
 
     #[test]

@@ -78,20 +78,46 @@ pub fn reset(handle: &AppHandle, app: &AppEntry) -> Result<Vec<String>, String> 
     Ok(removed)
 }
 
-/// Pake's apps save whether their window had a title bar (the window-state
-/// plugin's `decorated`) and put that back on the next start, over the
-/// app's own setting. So turning Frameless window on or off and rebuilding
-/// would change nothing for an app that already ran. Make the saved value
-/// match the setting; size and position stay as they were. Nativy calls
-/// this after a build and before it launches an app.
-pub fn sync_window_decorations(handle: &AppHandle, app: &AppEntry) {
-    let Ok(config) = handle.path().config_dir() else { return };
-    let file = config.join(&app.identifier).join(".window-state.json");
-    let Ok(text) = std::fs::read_to_string(&file) else { return };
-    // macOS ignores the option; its apps always keep their decorations.
-    let decorated = !(app.options.hide_window_decorations && std::env::consts::OS != "macos");
-    if let Some(fixed) = with_decorated(&text, decorated) {
-        let _ = crate::util::atomic_write(&file, fixed.as_bytes());
+/// Pake's apps save some state that they put back on the next start, over
+/// the app's own settings. Nativy calls this after a build and before it
+/// launches an app, so a changed setting takes effect:
+///
+/// - whether the window had a title bar (the window-state plugin's
+///   `decorated`), against Frameless window. Size and position stay as the
+///   user left them.
+/// - the last page (`last-url.txt`), when it is on another site than the
+///   app's address, which happens when the address was changed.
+///
+/// The zoom the page remembers is reset by a script instead; see
+/// `pake::zoom_script`.
+pub fn sync_saved_state(handle: &AppHandle, app: &AppEntry) {
+    let resolver = handle.path();
+    if let Ok(config) = resolver.config_dir() {
+        let file = config.join(&app.identifier).join(".window-state.json");
+        if let Ok(text) = std::fs::read_to_string(&file) {
+            // macOS ignores the option; its apps always keep their decorations.
+            let decorated = !(app.options.hide_window_decorations && std::env::consts::OS != "macos");
+            if let Some(fixed) = with_decorated(&text, decorated) {
+                let _ = crate::util::atomic_write(&file, fixed.as_bytes());
+            }
+        }
+    }
+    if let Ok(data) = resolver.data_dir() {
+        let file = data.join(&app.identifier).join("last-url.txt");
+        if let Ok(text) = std::fs::read_to_string(&file) {
+            if !last_page_belongs(&text, &app.url) {
+                let _ = std::fs::remove_file(&file);
+            }
+        }
+    }
+}
+
+/// Whether a saved last page is on the same site as the app's address.
+fn last_page_belongs(saved: &str, address: &str) -> bool {
+    match (tauri::Url::parse(saved.trim()), tauri::Url::parse(address)) {
+        (Ok(saved), Ok(address)) => crate::siteicon::same_site(&saved, &address),
+        // Unreadable: Pake ignores it too.
+        _ => true,
     }
 }
 
@@ -113,7 +139,14 @@ fn with_decorated(text: &str, decorated: bool) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::with_decorated;
+    use super::{last_page_belongs, with_decorated};
+
+    #[test]
+    fn last_page_must_be_on_the_apps_site() {
+        assert!(last_page_belongs("https://www.twitch.tv/directory", "https://twitch.tv/"));
+        assert!(!last_page_belongs("https://www.twitch.tv/directory", "https://www.youtube.com/"));
+        assert!(last_page_belongs("garbage", "https://twitch.tv/"));
+    }
 
     const SAVED: &str = r#"{"pake":{"width":1200,"height":780,"x":221,"y":401,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}"#;
 

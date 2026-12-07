@@ -39,6 +39,7 @@ A functional audit of [Pake](https://github.com/tw93/pake), the open-source tool
 10. [Security and robustness findings](#10-security-and-robustness-findings)
 11. [Licensing and trademark](#11-licensing-and-trademark)
 12. [Conclusions for Nativy](#12-conclusions-for-nativy)
+13. [Found in use: saved state and quirks that override settings](#13-found-in-use-saved-state-and-quirks-that-override-settings)
 
 ---
 
@@ -427,3 +428,33 @@ These are things Nativy inherits by using Pake's runtime. Unless stated otherwis
 
    Until one of these lands, Nativy should describe ad removal honestly: the two built-in CSS rules plus user CSS/JS injection. `FEATURES.md` already forbids claiming network-level blocking that isn't implemented and verified.
 4. **Report upstream.** The likely-broken tray icon, the arm64 target bug, the activation-shortcut double toggle, and the iframe relay with no gesture check are worth reporting to Pake.
+
+## 13. Found in use: saved state and quirks that override settings
+
+Found on 2026-12-07 by building one app with every setting on (`e2e_settings_app` in `src-tauri/src/e2e.rs`) and checking each setting in the running app on Windows, through the DevTools protocol and Win32. Pake **V3.21.0**. Anyone who builds a runtime into Nativy instead of driving pake-cli must handle each item here, or the same bugs come back.
+
+### 13.1 Saved state that wins over the app's settings
+
+A packaged app saves state and puts it back on the next start, over the config it was built with. So a changed setting did nothing for an app that had already run.
+
+| State | Where | What it overrides | What Nativy does |
+| --- | --- | --- | --- |
+| Window state (tauri-plugin-window-state 2.5, `StateFlags::all()` minus `VISIBLE` and `FULLSCREEN`) | `<config dir>/<identifier>/.window-state.json` | **Frameless window** (`decorated`), **Width** and **Height**, position, and maximized (only when the saved value is true). | `appdata::sync_saved_state` sets `decorated` to match the setting after a build and before Nativy launches the app. Size and position are left as the user made them, and the Width help says so. |
+| Last page | `<data dir>/<identifier>/last-url.txt` | The app's **address**, with **Reopen the last page** on. Pake never checks that the page is on the configured site, so a changed address reopened the old site. | `sync_saved_state` deletes the file when the page is on another site (`siteicon::same_site`). |
+| Page zoom | the page's `localStorage` key `htmlZoom` | **Initial zoom**. `setDefaultZoom` prefers the saved value, and `setZoom` also saves the zoom that came from the setting, so a changed setting never applied. | `pake::zoom_script` is injected first. When `nativyZoomSetting` differs from the setting, it saves the setting as `htmlZoom` and applies it with `set_zoom`. Clearing `htmlZoom` alone is not enough: pake-cli wraps injected files in a `DOMContentLoaded` listener that runs after Pake's own, so Pake has already applied the old zoom. Zooming with Ctrl/⌘ + and − is still remembered until the setting changes. |
+
+A built-in runtime can avoid all three by design: store the settings the state was saved under (or a hash of them) next to the state, and drop any saved value whose setting changed.
+
+### 13.2 Quirks
+
+- **Width and Height are physical pixels on Windows.** `window.rs` reads the config size as physical pixels on Windows only ("as before") and fits it to the work area. The minimum size is logical. On a display scaled to 125 %, 900 × 650 opens at 720 × 520, while a 600 × 400 minimum stays 600 × 400, so the minimum can exceed the start size. macOS and Linux use logical pixels for both.
+- **The activation shortcut fails silently.** It is parsed by `global-hotkey` 0.8 (`Shortcut::from_str`), and a shortcut that fails to parse is ignored at run time with no message. Modifiers: `Option`, `Alt`, `Control`, `Ctrl`, `Command`, `Cmd`, `Super`, `Shift`, `CommandOrControl`, `CommandOrCtrl`, `CmdOrCtrl`, `CmdOrControl`. There is no `Meta` or `AltGr`, and no `Return` or `Plus` key. `validate.rs` and `src/lib/validation.ts` mirror this list; keep them in step with whatever parser the runtime uses.
+- **Injected files run late.** pake-cli wraps each injected JS and CSS file in a `DOMContentLoaded` listener, after all of Pake's own start-up code. An injected file cannot run before Pake.
+- **The config file is strict.** Unknown keys and wrong types are rejected, so Nativy writes only keys Pake knows.
+- **Start-up waits for the page.** The window stays hidden until `PageLoadEvent::Finished`, or for at most 3 s. A slow site makes the app look slow to start.
+- **Frameless on Windows** has no resize border; the window is dragged by a 20 px strip at the top. Close with Ctrl+W or Alt+F4, quit with Ctrl+Q. macOS uses a hidden title bar instead.
+- When testing, note that `SetWindowPos` bypasses the minimum size (Windows behaviour). Check `WM_GETMINMAXINFO` instead. For a frameless window, compare `GetWindowRect` with `GetClientRect`, because the `WS_CAPTION` style bit is unreliable for undecorated Tauri windows.
+
+### 13.3 Verified working on Windows (2026-12-07)
+
+Title, always on top (`WS_EX_TOPMOST`), start size, minimum size (`WM_GETMINMAXINFO`), frameless, dark mode (`prefers-color-scheme`), user agent, custom CSS and JS, initial zoom, zoom remembered across restarts and reset by a changed setting, a safe domain staying in the app, find in page (Ctrl+F), hide on close (the process keeps running), the activation shortcut bringing a hidden window back, the app version, and the installer language (a `nl-NL` MSI). After a change to the runtime, run `e2e_settings_app` again and repeat these checks.

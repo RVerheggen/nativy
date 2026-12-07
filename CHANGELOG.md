@@ -6,6 +6,12 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 
 ### Fixed
 - Turning **Frameless window** on or off now takes effect when you rebuild an app you already used. The app remembered whether its window had a title bar and kept it, over the setting.
+- A changed **Initial zoom** setting now takes effect when you rebuild. The app remembered its zoom, including the one from the setting, and kept it. Zooming with Ctrl/⌘ + and − is still remembered until you change the setting.
+- Changing an app's address now opens the new site. With **Reopen the last page** on, the app reopened the last page of the old site.
+- **Activation shortcut** now accepts only shortcuts the app can use. Meta, AltGr, Return and Plus were accepted but did nothing; CmdOrControl and CommandOrCtrl work and are now accepted.
+
+### Changed
+- The **Width** help says that the size applies to the first start; after that, the app opens at the size you left it. It also says that on Windows the size is in screen pixels, so on a scaled display the window opens smaller.
 
 ## 0.1.3 (2026-12-07)
 

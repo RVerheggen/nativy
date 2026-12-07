@@ -99,14 +99,14 @@ const LANGUAGE_NAMES: Record<string, string> = {
 
 export const OPTIONS: OptionDef[] = [
   // Window
-  { key: "width", label: "Width", group: "window", kind: "number", min: 200, max: 10000, unit: "px" },
+  { key: "width", label: "Width", group: "window", kind: "number", min: 200, max: 10000, unit: "px", help: "The size on first start. After that, the app opens at the size you left it. On Windows this is in screen pixels, so on a display scaled to 125 % the window opens smaller." },
   { key: "height", label: "Height", group: "window", kind: "number", min: 200, max: 10000, unit: "px" },
   {
     key: "minWidth", label: "Minimum width", group: "window", kind: "number", min: 0, max: 10000, unit: "px",
     zeroLabel: "No minimum", help: "If you set only one minimum, Nativy fills in a small value for the other.",
   },
   { key: "minHeight", label: "Minimum height", group: "window", kind: "number", min: 0, max: 10000, unit: "px", zeroLabel: "No minimum" },
-  { key: "zoom", label: "Initial zoom", group: "window", kind: "number", min: 50, max: 200, step: 10, unit: "%", help: "Users can still zoom with Ctrl/⌘ + and −." },
+  { key: "zoom", label: "Initial zoom", group: "window", kind: "number", min: 50, max: 200, step: 10, unit: "%", help: "Users can still zoom with Ctrl/⌘ + and −; the app remembers that until you change this setting." },
   { key: "title", label: "Window title", group: "window", kind: "text", short: true, placeholder: "Same as the app name" },
   { key: "maximize", label: "Maximize on start", group: "window", kind: "bool" },
   { key: "fullscreen", label: "Fullscreen on start", group: "window", kind: "bool", help: "Linux: secondary windows do not open fullscreen." },

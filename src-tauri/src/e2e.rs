@@ -103,3 +103,84 @@ fn e2e_build_with_pake_cli() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A real build with most Windows/Linux settings changed from their
+/// defaults, kept in `<temp>/nativy-settings-test` so the app can be started
+/// and each setting checked in the running window. `NATIVY_E2E_ZOOM` sets
+/// the zoom (to test a changed setting on a rebuild).
+///
+///   cargo test e2e_settings -- --ignored --nocapture
+#[test]
+#[ignore = "runs a real pake-cli build; cargo test e2e_settings -- --ignored"]
+fn e2e_settings_app() {
+    let os = std::env::consts::OS;
+    let root: PathBuf = std::env::temp_dir().join("nativy-settings-test");
+    let paths = temp_paths(&root);
+    paths.ensure().expect("create data folders");
+    let zoom = std::env::var("NATIVY_E2E_ZOOM").ok().and_then(|z| z.parse().ok()).unwrap_or(120);
+
+    let app = AppEntry {
+        id: "settings01".into(),
+        identifier: "app.nativy.settingstest".into(),
+        name: "Nativy Settings".into(),
+        source: SourceKind::Web,
+        url: "https://example.com/".into(),
+        icon: None,
+        icon_origin: None,
+        options: AppOptions {
+            app_version: "2.3.4".into(),
+            title: "Settings Test Window".into(),
+            width: 900,
+            height: 650,
+            min_width: 600,
+            min_height: 400,
+            zoom,
+            always_on_top: true,
+            dark_mode: true,
+            hide_window_decorations: true,
+            show_system_tray: true,
+            hide_on_close: Some(true),
+            activation_shortcut: "CmdOrControl+Shift+F9".into(),
+            enable_find: true,
+            restore_last_url: false,
+            safe_domain: "iana.org".into(),
+            download_dir: root.join("downloads").to_string_lossy().into_owned(),
+            password_autosave: true,
+            user_agent: "NativySettingsTest/1.0".into(),
+            installer_language: "nl-NL".into(),
+            ..AppOptions::default()
+        },
+        custom_css: "html { outline: 3px solid rgb(255, 0, 0); }".into(),
+        custom_js: "window.__nativyCustomJs = 42;".into(),
+        status: AppStatus::Draft,
+        last_build: None,
+        artifacts: vec![],
+        output_dir: None,
+        created_at: util::now_ms(),
+        updated_at: util::now_ms(),
+    };
+
+    let issues = validate::check_input(&builder::input_from_entry(&app), os, &[], None);
+    assert!(!issues.has_errors(), "validation failed: {:?}", issues.0);
+    let settings = Settings::default();
+    let cli = pake::resolve_cli(&settings).expect("resolve pake-cli");
+    let build_dir = root.join("out").join("build");
+    let _ = std::fs::remove_dir_all(&build_dir);
+    let prepared = pake::prepare(&paths, &app, os, &build_dir).expect("prepare build");
+    println!("config: {}", std::fs::read_to_string(&prepared.config_file).unwrap());
+
+    let started = std::time::Instant::now();
+    let mut child = pake::spawn(&cli, &prepared, &paths, &settings).expect("spawn pake-cli");
+    let stderr = child.stderr.take().unwrap();
+    let log = std::thread::spawn(move || pake::stream_lines(stderr, |l| println!("  | {l}")));
+    let mut stdout = String::new();
+    std::io::Read::read_to_string(child.stdout.as_mut().unwrap(), &mut stdout).unwrap();
+    let status = child.wait().unwrap();
+    let _ = log.join();
+    let outcome = pake::interpret(&stdout, status.code(), &build_dir);
+    println!("exit {:?} after {:.0}s, warnings {:?}", status.code(), started.elapsed().as_secs_f64(), outcome.warnings);
+    assert!(outcome.ok, "build failed: {:?}\nstdout: {stdout}", outcome.error);
+    for a in &outcome.artifacts {
+        println!("output: {} ({})", a.path, a.format);
+    }
+}

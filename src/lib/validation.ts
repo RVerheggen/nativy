@@ -80,14 +80,17 @@ export function checkProxy(v: string): string | null {
   return null;
 }
 
+// Exactly what the packaged app's shortcut parser (global-hotkey 0.8) accepts;
+// anything else is ignored at run time without a word. Keep in step with validate.rs.
 const MODIFIERS = new Set([
-  "cmdorctrl", "commandorcontrol", "cmd", "command", "super", "meta", "ctrl", "control", "alt", "option", "shift", "altgr",
+  "cmdorctrl", "cmdorcontrol", "commandorctrl", "commandorcontrol", "cmd", "command", "super", "ctrl", "control", "alt",
+  "option", "shift",
 ]);
 const NAMED_KEYS = new Set([
-  "space", "enter", "return", "tab", "escape", "esc", "backspace", "delete", "insert", "home", "end", "pageup", "pagedown",
+  "space", "enter", "tab", "escape", "esc", "backspace", "delete", "insert", "home", "end", "pageup", "pagedown",
   "up", "down", "left", "right", "arrowup", "arrowdown", "arrowleft", "arrowright", "minus", "equal", "comma", "period",
   "slash", "backslash", "semicolon", "quote", "backquote", "bracketleft", "bracketright", "printscreen", "scrolllock",
-  "pause", "capslock", "numlock", "plus", "audiovolumeup", "audiovolumedown",
+  "pause", "capslock", "numlock", "audiovolumeup", "audiovolumedown", "audiovolumemute",
 ]);
 
 function keyOk(key: string): boolean {

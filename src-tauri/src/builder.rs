@@ -248,7 +248,7 @@ fn finish(
     });
 
     if let (true, Ok(app)) = (outcome.ok, &result) {
-        crate::appdata::sync_window_decorations(handle, app);
+        crate::appdata::sync_saved_state(handle, app);
     }
     state.end_build();
     if let Ok(app) = &result {

@@ -100,6 +100,11 @@ pub fn prepare(paths: &Paths, app: &AppEntry, os: &str, build_dir: &Path) -> App
     std::fs::create_dir_all(build_dir)?;
 
     let mut inject: Vec<String> = app.options.inject.clone();
+    if app.source == SourceKind::Web {
+        let path = work.join("nativy-zoom.js");
+        util::atomic_write(&path, zoom_script(app.options.zoom).as_bytes())?;
+        inject.push(path.to_string_lossy().into_owned());
+    }
     for (body, file) in [(&app.custom_css, "custom.css"), (&app.custom_js, "custom.js")] {
         let path = work.join(file);
         if body.trim().is_empty() {
@@ -120,6 +125,30 @@ pub fn prepare(paths: &Paths, app: &AppEntry, os: &str, build_dir: &Path) -> App
     let config_file = work.join("pake.config.json");
     util::atomic_write(&config_file, serde_json::to_string_pretty(&config)?.as_bytes())?;
     Ok(PreparedBuild { build_dir: build_dir.to_path_buf(), config_file })
+}
+
+/// Pake keeps the page zoom in the page's storage (`htmlZoom`), including
+/// the zoom from the setting, and that saved value wins on every start. So a
+/// changed Zoom setting would never apply. pake-cli runs injected files on
+/// `DOMContentLoaded`, after Pake has already applied the saved zoom, so when
+/// the setting changed this applies the new zoom itself and saves it in Pake's
+/// place. Zooming with Ctrl/⌘ + and − is still remembered until then.
+pub fn zoom_script(zoom: u32) -> String {
+    format!(
+        r#"// Nativy: apply the Zoom setting when it changed, over the remembered zoom.
+(() => {{
+  if (window.top !== window) return;
+  try {{
+    const setting = "{zoom}";
+    if (localStorage.getItem("nativyZoomSetting") === setting) return;
+    localStorage.setItem("nativyZoomSetting", setting);
+    localStorage.setItem("htmlZoom", setting + "%");
+    const invoke = window.__PAKE_NATIVE__?.core?.invoke;
+    if (invoke) invoke("set_zoom", {{ percent: Number(setting) }}).catch(() => {{}});
+  }} catch (_) {{}}
+}})();
+"#
+    )
 }
 
 /// Where the UI's monogram for an app without an icon is written before a

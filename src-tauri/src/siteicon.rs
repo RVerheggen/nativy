@@ -230,7 +230,7 @@ fn declared_size(sizes: &str, kind: &str, href: &str) -> Option<u32> {
 /// "tweakers.net" do, "myprivacy.dpgmedia.nl" doesn't. Without the public
 /// suffix list, a common second level under a country code (co.uk, com.au)
 /// counts as part of the suffix.
-fn same_site(a: &Url, b: &Url) -> bool {
+pub(crate) fn same_site(a: &Url, b: &Url) -> bool {
     fn site(url: &Url) -> String {
         let host = url.host_str().unwrap_or_default().trim_end_matches('.').to_ascii_lowercase();
         if host.parse::<std::net::IpAddr>().is_ok() || host.starts_with('[') {

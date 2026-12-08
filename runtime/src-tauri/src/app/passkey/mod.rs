@@ -262,6 +262,28 @@ pub struct Envelope {
     pub request: Request,
 }
 
+fn default_true() -> bool {
+    true
+}
+
+/// Whether a sign-in request with no saved passkey should raise the modal notice
+/// explaining that iCloud Keychain passkeys cannot be used here.
+///
+/// Unprompted requests (page-load probes or background retries without active user
+/// activation) stay silent so sites like x.com never pop up a sheet unasked; even
+/// on a user click, each relying party is noticed at most once per session so a
+/// site that retries after `NotAllowedError` cannot spam sheets.
+pub fn should_show_missing_notice(
+    rp_id: &str,
+    user_active: bool,
+    noticed: &mut std::collections::HashSet<String>,
+) -> bool {
+    if !user_active {
+        return false;
+    }
+    noticed.insert(rp_id.to_owned())
+}
+
 /// What the page asked, as `passkey.js` posts it: WebAuthn's options with every buffer in base64url.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -271,10 +293,14 @@ pub enum Request {
     Create {
         #[serde(rename = "publicKey")]
         options: CreateOptions,
+        #[serde(default = "default_true", rename = "userActive")]
+        user_active: bool,
     },
     Get {
         #[serde(rename = "publicKey")]
         options: GetOptions,
+        #[serde(default = "default_true", rename = "userActive")]
+        user_active: bool,
     },
 }
 
@@ -615,6 +641,10 @@ pub fn prompt_reason(creating: bool, rp_id: &str, language: UiLanguage) -> Strin
         (UiLanguage::SimplifiedChinese, false) => format!("登录 {rp_id}"),
         (UiLanguage::TraditionalChinese, true) => format!("為 {rp_id} 儲存通行密鑰"),
         (UiLanguage::TraditionalChinese, false) => format!("登入 {rp_id}"),
+        (UiLanguage::German, true) => format!("einen Passkey für {rp_id} zu sichern"),
+        (UiLanguage::German, false) => format!("sich bei {rp_id} anzumelden"),
+        (UiLanguage::French, true) => format!("enregistrer une clé d'accès pour {rp_id}"),
+        (UiLanguage::French, false) => format!("vous connecter à {rp_id}"),
     }
 }
 
@@ -624,6 +654,8 @@ pub fn picker_text(rp_id: &str, language: UiLanguage) -> (String, &'static str, 
         UiLanguage::English => (format!("Sign In to {rp_id}"), "Continue", "Cancel"),
         UiLanguage::SimplifiedChinese => (format!("登录 {rp_id}"), "继续", "取消"),
         UiLanguage::TraditionalChinese => (format!("登入 {rp_id}"), "繼續", "取消"),
+        UiLanguage::German => (format!("Bei {rp_id} anmelden"), "Weiter", "Abbrechen"),
+        UiLanguage::French => (format!("Se connecter à {rp_id}"), "Continuer", "Annuler"),
     }
 }
 
@@ -636,6 +668,14 @@ pub fn existing_text(rp_id: &str, language: UiLanguage) -> (String, &'static str
         UiLanguage::TraditionalChinese => {
             (format!("這個應用程式裡已經有 {rp_id} 的通行密鑰"), "好")
         }
+        UiLanguage::German => (
+            format!("Diese App hat bereits einen Passkey für {rp_id}"),
+            "OK",
+        ),
+        UiLanguage::French => (
+            format!("Cette application possède déjà une clé d'accès pour {rp_id}"),
+            "OK",
+        ),
     }
 }
 
@@ -656,6 +696,16 @@ pub fn missing_text(rp_id: &str, language: UiLanguage) -> (String, &'static str,
             format!("這個應用程式裡沒有 {rp_id} 的通行密鑰"),
             "iCloud 鑰匙圈裡的通行密鑰在這裡無法使用，可以先用其他方式登入，再到網站設定裡加入通行密鑰。",
             "好",
+        ),
+        UiLanguage::German => (
+            format!("Kein Passkey für {rp_id}"),
+            "Passkeys aus dem iCloud-Schlüsselbund können in dieser App nicht verwendet werden. Melden Sie sich auf andere Weise an und fügen Sie dann in den Einstellungen der Website einen Passkey hinzu.",
+            "OK",
+        ),
+        UiLanguage::French => (
+            format!("Aucune clé d'accès pour {rp_id}"),
+            "Les clés d'accès du trousseau iCloud ne peuvent pas être utilisées dans cette application. Connectez-vous autrement, puis ajoutez une clé d'accès dans les réglages du site.",
+            "OK",
         ),
     }
 }
@@ -764,7 +814,7 @@ mod tests {
 
     fn create_request(json: serde_json::Value) -> CreateOptions {
         match serde_json::from_value::<Request>(json).unwrap() {
-            Request::Create { options } => options,
+            Request::Create { options, .. } => options,
             other => panic!("{other:?}"),
         }
     }
@@ -899,7 +949,7 @@ mod tests {
 
     fn get_request(json: serde_json::Value) -> GetOptions {
         match serde_json::from_value::<Request>(json).unwrap() {
-            Request::Get { options } => options,
+            Request::Get { options, .. } => options,
             other => panic!("{other:?}"),
         }
     }
@@ -988,11 +1038,7 @@ mod tests {
 
     #[test]
     fn prompts_are_written_in_every_language() {
-        for language in [
-            UiLanguage::English,
-            UiLanguage::SimplifiedChinese,
-            UiLanguage::TraditionalChinese,
-        ] {
+        for language in UiLanguage::all() {
             assert!(prompt_reason(true, "x.com", language).contains("x.com"));
             assert!(prompt_reason(false, "x.com", language).contains("x.com"));
             let (title, accept, cancel) = picker_text("x.com", language);
@@ -1009,5 +1055,91 @@ mod tests {
         assert!(enabled(false, false));
         assert!(!enabled(true, false));
         assert!(!enabled(false, true));
+    }
+
+    #[test]
+    fn missing_passkey_notice_requires_user_activation_and_shows_once_per_rp() {
+        let mut noticed = std::collections::HashSet::new();
+        // Background page-load probes never raise a modal and do not consume the notice.
+        assert!(!should_show_missing_notice("x.com", false, &mut noticed));
+        assert!(!should_show_missing_notice("x.com", false, &mut noticed));
+        assert!(noticed.is_empty());
+
+        // The first user-initiated request explains the iCloud Keychain limit once.
+        assert!(should_show_missing_notice("x.com", true, &mut noticed));
+        // Automatic retries within the same session stay silent.
+        assert!(!should_show_missing_notice("x.com", true, &mut noticed));
+        // A different relying party still gets its one-time notice.
+        assert!(should_show_missing_notice("github.com", true, &mut noticed));
+    }
+
+    #[test]
+    fn get_request_reads_user_active_and_defaults_to_true() {
+        let passive: Envelope = serde_json::from_value(serde_json::json!({
+            "kind": "get",
+            "id": 9,
+            "userActive": false,
+            "publicKey": { "challenge": "AQ" }
+        }))
+        .unwrap();
+        assert!(matches!(
+            passive.request,
+            Request::Get {
+                user_active: false,
+                ..
+            }
+        ));
+
+        let omitted: Envelope = serde_json::from_value(serde_json::json!({
+            "kind": "get",
+            "id": 10,
+            "publicKey": { "challenge": "AQ" }
+        }))
+        .unwrap();
+        assert!(matches!(
+            omitted.request,
+            Request::Get {
+                user_active: true,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn create_request_reads_user_active_and_defaults_to_true() {
+        let mut passive = sample_create();
+        passive["id"] = serde_json::json!(11);
+        passive["userActive"] = serde_json::json!(false);
+        let passive: Envelope = serde_json::from_value(passive).unwrap();
+        assert!(matches!(
+            passive.request,
+            Request::Create {
+                user_active: false,
+                ..
+            }
+        ));
+
+        let mut active = sample_create();
+        active["id"] = serde_json::json!(12);
+        active["userActive"] = serde_json::json!(true);
+        let active: Envelope = serde_json::from_value(active).unwrap();
+        assert!(matches!(
+            active.request,
+            Request::Create {
+                user_active: true,
+                ..
+            }
+        ));
+
+        let mut omitted = sample_create();
+        omitted["id"] = serde_json::json!(13);
+        let omitted: Envelope = serde_json::from_value(omitted).unwrap();
+        assert!(matches!(
+            omitted.request,
+            Request::Create {
+                user_active: true,
+                ..
+            }
+        ));
     }
 }

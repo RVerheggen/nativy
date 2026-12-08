@@ -191,6 +191,7 @@ fn apply_runtime_override(
             .into_owned();
     }
     pake_config.runtime_extensions = runtime_extensions(dir);
+    pake_config.runtime_site = runtime_site(dir, &pake_config.windows[0])?;
     pake_config.runtime_app = true;
     tauri_config.identifier = app.identifier;
     tauri_config.product_name = Some(app.name);
@@ -262,6 +263,29 @@ fn runtime_extensions(dir: &Path) -> Option<PathBuf> {
         .filter_map(Result::ok)
         .any(|entry| entry.path().join("manifest.json").is_file())
         .then_some(directory)
+}
+
+/// `nativy/site` for a window whose `url_type` is `local`, None for a
+/// web page. A local window's `url` names its entry file inside that folder, a
+/// plain relative path, and the folder must hold it.
+fn runtime_site(
+    dir: &Path,
+    window: &crate::app::config::WindowConfig,
+) -> Result<Option<PathBuf>, String> {
+    if window.url_type != "local" {
+        return Ok(None);
+    }
+    let site = dir.join("site");
+    let entry = crate::app::local_site::relative_path(&window.url).ok_or_else(|| {
+        format!(
+            "local url {:?} is not a path inside the site folder",
+            window.url
+        )
+    })?;
+    if !site.join(&entry).is_file() {
+        return Err(format!("{} has no {}", site.display(), entry.display()));
+    }
+    Ok(Some(site))
 }
 
 /// Same rule as the CLI's --identifier check, capped at the 128 characters an
@@ -553,21 +577,27 @@ pub enum UiLanguage {
     English,
     SimplifiedChinese,
     TraditionalChinese,
+    German,
+    French,
 }
 
 impl UiLanguage {
-    /// Classifies a BCP 47 tag (`zh-Hant-TW`) or a POSIX locale (`zh_TW.UTF-8`).
+    /// Classifies a BCP 47 tag (`zh-Hant-TW`, `de-DE`, `fr-CA`) or a POSIX locale (`zh_TW.UTF-8`).
     #[cfg_attr(windows, allow(dead_code))]
     pub fn from_tag(tag: &str) -> Self {
         let tag = tag.to_ascii_lowercase();
         let mut parts = tag.split(['-', '_', '.', '@']);
-        if parts.next() != Some("zh") {
-            return UiLanguage::English;
-        }
-        if parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo")) {
-            UiLanguage::TraditionalChinese
-        } else {
-            UiLanguage::SimplifiedChinese
+        match parts.next() {
+            Some("zh") => {
+                if parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo")) {
+                    UiLanguage::TraditionalChinese
+                } else {
+                    UiLanguage::SimplifiedChinese
+                }
+            }
+            Some("de") => UiLanguage::German,
+            Some("fr") => UiLanguage::French,
+            _ => UiLanguage::English,
         }
     }
 
@@ -575,13 +605,19 @@ impl UiLanguage {
     #[cfg(any(windows, test))]
     fn from_windows_langid(langid: u16) -> Self {
         const LANG_CHINESE: u16 = 0x04;
-        if langid & 0x3ff != LANG_CHINESE {
-            return UiLanguage::English;
-        }
-        // Sublanguages 1, 3 and 5 are Taiwan, Hong Kong and Macao.
-        match langid >> 10 {
-            0x01 | 0x03 | 0x05 => UiLanguage::TraditionalChinese,
-            _ => UiLanguage::SimplifiedChinese,
+        const LANG_GERMAN: u16 = 0x07;
+        const LANG_FRENCH: u16 = 0x0c;
+        match langid & 0x3ff {
+            LANG_CHINESE => {
+                // Sublanguages 1, 3 and 5 are Taiwan, Hong Kong and Macao.
+                match langid >> 10 {
+                    0x01 | 0x03 | 0x05 => UiLanguage::TraditionalChinese,
+                    _ => UiLanguage::SimplifiedChinese,
+                }
+            }
+            LANG_GERMAN => UiLanguage::German,
+            LANG_FRENCH => UiLanguage::French,
+            _ => UiLanguage::English,
         }
     }
 
@@ -609,6 +645,158 @@ impl UiLanguage {
                 .map(|value| UiLanguage::from_tag(&value))
                 .unwrap_or(UiLanguage::English)
         }
+    }
+
+    #[cfg(test)]
+    pub fn all() -> [UiLanguage; 5] {
+        [
+            UiLanguage::English,
+            UiLanguage::SimplifiedChinese,
+            UiLanguage::TraditionalChinese,
+            UiLanguage::German,
+            UiLanguage::French,
+        ]
+    }
+}
+
+/// Resolves the generated app's display name (`productName`), falling back to
+/// `"Pake"` only when neither the Tauri config nor package metadata supplies one.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn app_product_name(app: &AppHandle) -> String {
+    app.config()
+        .product_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            let pkg = app.package_info().name.trim();
+            (!pkg.is_empty() && !pkg.eq_ignore_ascii_case("pake")).then(|| pkg.to_owned())
+        })
+        .unwrap_or_else(|| "Pake".to_string())
+}
+
+pub fn clear_cache_confirm_text(
+    language: UiLanguage,
+) -> (&'static str, &'static str, &'static str, &'static str) {
+    match language {
+        UiLanguage::English => (
+            "Clear Cache & Restart?",
+            "This will clear cached data, cookies, and active sign-in sessions, then restart the app.",
+            "Clear & Restart",
+            "Cancel",
+        ),
+        UiLanguage::SimplifiedChinese => (
+            "清除缓存并重启？",
+            "这将清除缓存数据、Cookie 和当前登录状态，并重新启动应用。",
+            "清除并重启",
+            "取消",
+        ),
+        UiLanguage::TraditionalChinese => (
+            "清除快取並重新啟動？",
+            "這將會清除快取資料、Cookie 與目前的登入狀態，並重新啟動應用程式。",
+            "清除並重新啟動",
+            "取消",
+        ),
+        UiLanguage::German => (
+            "Cache leeren und neu starten?",
+            "Dadurch werden zwischengespeicherte Daten, Cookies und Ihre aktiven Anmeldungen gelöscht und die App neu gestartet.",
+            "Leeren und neu starten",
+            "Abbrechen",
+        ),
+        UiLanguage::French => (
+            "Vider le cache et redémarrer ?",
+            "Cela effacera les données en cache, les cookies et vos sessions actives, puis redémarrera l'application.",
+            "Vider et redémarrer",
+            "Annuler",
+        ),
+    }
+}
+
+/// Asks the user to confirm before wiping cookies and browsing data, then
+/// clears every open webview's store and restarts the app.
+pub fn confirm_clear_cache_and_restart(app_handle: &AppHandle) {
+    let (title, message, confirm, cancel) = clear_cache_confirm_text(UiLanguage::system());
+
+    #[cfg(target_os = "macos")]
+    let confirmed = {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn};
+        use objc2_foundation::NSString;
+
+        if let Some(mtm) = MainThreadMarker::new() {
+            let alert = NSAlert::new(mtm);
+            alert.setMessageText(&NSString::from_str(title));
+            alert.setInformativeText(&NSString::from_str(message));
+            alert.addButtonWithTitle(&NSString::from_str(confirm));
+            let cancel_btn = alert.addButtonWithTitle(&NSString::from_str(cancel));
+            cancel_btn.setKeyEquivalent(&NSString::from_str("\u{1b}"));
+            alert.runModal() == NSAlertFirstButtonReturn
+        } else {
+            false
+        }
+    };
+
+    #[cfg(target_os = "windows")]
+    let confirmed = {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO,
+        };
+        let _ = (confirm, cancel);
+        let wide_title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+        let wide_body: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+        let hwnd = app_handle
+            .get_webview_window("pake")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0)
+            .unwrap_or(std::ptr::null_mut());
+        let answer = unsafe {
+            MessageBoxW(
+                hwnd,
+                wide_body.as_ptr(),
+                wide_title.as_ptr(),
+                MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+            )
+        };
+        answer == IDYES
+    };
+
+    #[cfg(target_os = "linux")]
+    let confirmed = {
+        use gtk::prelude::*;
+        let dialog = gtk::MessageDialog::new(
+            None::<&gtk::Window>,
+            gtk::DialogFlags::MODAL,
+            gtk::MessageType::Warning,
+            gtk::ButtonsType::None,
+            title,
+        );
+        dialog.set_secondary_text(Some(message));
+        dialog.add_button(cancel, gtk::ResponseType::Reject);
+        dialog.add_button(confirm, gtk::ResponseType::Accept);
+        let accepted = dialog.run() == gtk::ResponseType::Accept;
+        unsafe { dialog.destroy() };
+        accepted
+    };
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    let confirmed = {
+        let _ = (title, message, confirm, cancel);
+        false
+    };
+
+    if !confirmed {
+        return;
+    }
+
+    let mut cleared = false;
+    for window in app_handle.webview_windows().values() {
+        if window.clear_all_browsing_data().is_ok() {
+            cleared = true;
+        }
+    }
+    if cleared {
+        app_handle.restart();
     }
 }
 
@@ -945,7 +1133,7 @@ mod tests {
 
     #[test]
     fn ui_language_reads_bcp47_and_posix_tags() {
-        for tag in ["en", "en-US", "fr_FR.UTF-8", "zhx", ""] {
+        for tag in ["en", "en-US", "ja_JP.UTF-8", "es-ES", "zhx", ""] {
             assert_eq!(UiLanguage::from_tag(tag), UiLanguage::English, "{tag}");
         }
         for tag in ["zh", "zh-Hans", "zh-Hans-CN", "zh_CN.UTF-8", "zh-SG"] {
@@ -969,11 +1157,18 @@ mod tests {
                 "{tag}"
             );
         }
+        for tag in ["de", "de-DE", "de_AT.UTF-8", "de-CH"] {
+            assert_eq!(UiLanguage::from_tag(tag), UiLanguage::German, "{tag}");
+        }
+        for tag in ["fr", "fr-FR", "fr_CA.UTF-8", "fr-BE"] {
+            assert_eq!(UiLanguage::from_tag(tag), UiLanguage::French, "{tag}");
+        }
     }
 
     #[test]
     fn ui_language_reads_windows_langids() {
         assert_eq!(UiLanguage::from_windows_langid(0x0409), UiLanguage::English);
+        assert_eq!(UiLanguage::from_windows_langid(0x0411), UiLanguage::English);
         assert_eq!(
             UiLanguage::from_windows_langid(0x0804),
             UiLanguage::SimplifiedChinese
@@ -987,6 +1182,24 @@ mod tests {
                 UiLanguage::from_windows_langid(traditional),
                 UiLanguage::TraditionalChinese
             );
+        }
+        for german in [0x0407, 0x0807, 0x0C07] {
+            assert_eq!(UiLanguage::from_windows_langid(german), UiLanguage::German);
+        }
+        for french in [0x040C, 0x0C0C, 0x080C] {
+            assert_eq!(UiLanguage::from_windows_langid(french), UiLanguage::French);
+        }
+    }
+
+    #[test]
+    fn clear_cache_confirmation_is_localized_in_all_five_languages() {
+        for language in UiLanguage::all() {
+            let (title, body, confirm, cancel) = clear_cache_confirm_text(language);
+            assert!(!title.is_empty());
+            assert!(!body.is_empty());
+            assert!(!confirm.is_empty());
+            assert!(!cancel.is_empty());
+            assert_ne!(confirm, cancel);
         }
     }
 
@@ -1057,6 +1270,43 @@ mod tests {
             let error = apply_runtime_override(pake, tauri, Some(&path)).err().unwrap();
             assert!(error.contains("app.json is missing"), "{error}");
         }
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn runtime_override_serves_a_local_window_from_its_site_folder() {
+        let app = |url_type: &str, url: &str| {
+            format!(
+                r#"{{"schemaVersion":1,"identifier":"app.nativy.probe","name":"Runtime Probe","config":{{"windows":[{{"url_type":"{url_type}","url":"{url}"}}]}}}}"#
+            )
+        };
+        let dir = runtime_dir(&[("app.json", &app("local", "tool.html"))]);
+
+        // No site folder, or one without the entry file, is an error rather
+        // than a window showing the template's own assets.
+        let (pake, tauri) = compiled_configs();
+        let error = apply_runtime_override(pake, tauri, Some(&dir)).unwrap_err();
+        assert!(error.contains("tool.html"), "{error}");
+        fs::create_dir_all(dir.join("site")).unwrap();
+        let (pake, tauri) = compiled_configs();
+        assert!(apply_runtime_override(pake, tauri, Some(&dir)).is_err());
+
+        fs::write(dir.join("site/tool.html"), "<p>tool</p>").unwrap();
+        let (pake, tauri) = compiled_configs();
+        let (pake, _) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
+        assert_eq!(pake.runtime_site, Some(dir.join("site")));
+        assert!(!pake.windows[0].remembers_last_url());
+
+        // The entry must stay inside the folder.
+        fs::write(dir.join("app.json"), app("local", "../app.json")).unwrap();
+        let (pake, tauri) = compiled_configs();
+        assert!(apply_runtime_override(pake, tauri, Some(&dir)).is_err());
+
+        // A web window ignores a site folder.
+        fs::write(dir.join("app.json"), app("web", "https://example.com")).unwrap();
+        let (pake, tauri) = compiled_configs();
+        let (pake, _) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
+        assert!(pake.runtime_site.is_none());
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 

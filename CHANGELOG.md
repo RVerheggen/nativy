@@ -9,8 +9,11 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 - Apps made from the runtime are GPL-3.0, like the runtime, which is a modified version of Pake. That changes nothing for apps you use yourself; it matters only if you share an app and want to keep its code closed.
 - Ctrl+W, zoom, downloads and notifications work on every page of the app's site, `www.` and sign-in subdomains included, not only on its exact address.
 
+### Fixed
+- In apps made from the runtime on Windows, a site that switches to dark mode with a class on the page now goes back to light when Windows does. Sign-in popups stay on screen, and a download falls back to a direct connection when the proxy can't be used. These come from Pake V3.22.0.
+
 ### Development
-- `runtime/` holds the runtime (GPL-3.0, based on Pake V3.21.0; see `runtime/UPSTREAM.md` and `runtime/NOTICE.md`). `npm run runtime:build` builds it into `src-tauri/resources/runtime/`, and `npm run app:build` does that first.
+- `runtime/` holds the runtime (GPL-3.0, based on Pake V3.22.0; see `runtime/UPSTREAM.md` and `runtime/NOTICE.md`). `npm run runtime:build` builds it into `src-tauri/resources/runtime/`, and `npm run app:build` does that first.
 
 ## 0.1.6 (2026-12-08)
 

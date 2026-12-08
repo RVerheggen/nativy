@@ -100,13 +100,23 @@
     };
     observer.observe(document.documentElement, attributes);
     if (document.body) observer.observe(document.body, attributes);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) schedule();
+    });
     window.addEventListener("load", schedule);
     window.addEventListener("resize", schedule);
+    window.addEventListener("popstate", schedule);
+    window.addEventListener("hashchange", schedule);
     window
       .matchMedia?.("(prefers-color-scheme: dark)")
       ?.addEventListener?.("change", schedule);
     // Single-page apps repaint their header without touching html or body.
-    setInterval(schedule, 1500);
+    // Only this poll rests while the page is hidden; events still sample, so a
+    // window revealed after load is colored.
+    setInterval(() => {
+      if (document.hidden) return;
+      schedule();
+    }, 1500);
   }
 
   if (document.readyState === "loading") {

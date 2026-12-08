@@ -326,6 +326,8 @@ Pake released **V3.22.0** on 2026-12-07, two weeks after our V3.21.0 base. It ha
 - I-25 and I-26 are fixed in our base already.
 - The two open issues: #1456 is a macOS layout report for X; #1448 is a Windows build failure from missing Visual Studio C++ tools, which the runtime removes.
 
+**Merged 2026-12-08** as planned above, with the `psl` check added to our grant (see `runtime/UPSTREAM.md` for what was adapted).
+
 **Keeping up costs more than section 12 assumed:** two weeks gave 6,000 lines. Merge each release within days, while the diff is small.
 
 **Pake now sells "Pake App"** (pake.run): a closed desktop app that makes apps from a gallery or any URL on Mac, Windows and Linux, with no Node or Rust, plus ad blocking and app updates. That is close to what Nativy becomes after this rewrite. Nativy stays free and open source; worth stating in the README.

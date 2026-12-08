@@ -51,6 +51,11 @@ pub struct WindowConfig {
     /// Set by the runtime builder, not a CLI flag.
     #[serde(default)]
     pub hide_dock_icon: bool,
+    /// Runtime-configured compact popover window anchored to the macOS menu bar
+    /// icon or Windows tray icon, auto-hiding on blur unless pinned via Always
+    /// on Top.
+    #[serde(default)]
+    pub popover: bool,
     /// The per-site tweaks `style.js` puts on a few sites, such as X's
     /// centred column. Set by the runtime builder, not a CLI flag: an app
     /// whose extension restyles its site turns them off so the two do not
@@ -168,6 +173,10 @@ pub struct PakeConfig {
     /// browser extension. macOS 15.4 and later and Windows load what is in it.
     #[serde(skip)]
     pub runtime_extensions: Option<std::path::PathBuf>,
+    /// The `site` folder of a runtime override whose window is `local`: the
+    /// app serves its pages from there instead of the template's own assets.
+    #[serde(skip)]
+    pub runtime_site: Option<std::path::PathBuf>,
     /// Set when a runtime override supplied the app identity, so per-app
     /// directories follow the identifier rather than the product name.
     #[serde(skip)]
@@ -175,14 +184,19 @@ pub struct PakeConfig {
 }
 
 impl PakeConfig {
+    pub fn is_popover(&self) -> bool {
+        cfg!(any(target_os = "macos", target_os = "windows"))
+            && self.windows.first().is_some_and(|w| w.popover)
+    }
+
     pub fn show_system_tray(&self) -> bool {
-        self.system_tray.copied()
+        self.system_tray.copied() || self.is_popover()
     }
 
     /// The Dock icon goes only when the menu bar icon is there to open the app.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    /// A popover never has one: it lives under its menu bar icon.
     pub fn hides_dock_icon(&self) -> bool {
-        self.windows[0].hide_dock_icon && self.show_system_tray()
+        (self.windows[0].hide_dock_icon || self.is_popover()) && self.show_system_tray()
     }
 
     pub fn remote_capability(
@@ -232,20 +246,31 @@ impl PakeConfig {
 }
 
 /// Nativy: the origins a configured address grants IPC to. Pake grants the
-/// exact origin only, so a site that sends you on to `www.` or to a sign-in
-/// subdomain lost Ctrl+W, zoom, downloads and notifications (FEATURE_AUDIT
-/// section 13.2). A domain name grants itself without `www.`, every subdomain
-/// of that, and https when the address is http. Other sites still get
-/// nothing, and neither does the parent domain: `app.example.com` does not
-/// grant `example.com`. IP addresses and single-label hosts such as
-/// `localhost` keep Pake's exact grant.
+/// exact origin and its apex or `www.` twin, so a site that sends you on to a
+/// sign-in subdomain lost Ctrl+W, zoom, downloads and notifications
+/// (FEATURE_AUDIT section 13.2). A domain name grants itself without `www.`,
+/// every subdomain of that, and https when the address is http. Other sites
+/// still get nothing, and neither does the parent domain: `app.example.com`
+/// does not grant `example.com`.
+///
+/// The grant never crosses a public suffix, ICANN or private: `www.co.uk`
+/// and `www.github.io` keep `www.` rather than widen to every site under
+/// `co.uk` or every GitHub Pages user. IP addresses, single-label hosts such
+/// as `localhost`, hosts ending in a dot and hosts that are a public suffix
+/// themselves keep the exact grant.
 fn site_origins(scheme: &str, host: &str, port: &str) -> Vec<String> {
     let literal = host.replace(':', "\\:");
+    let exact = || vec![format!("{scheme}://{literal}{port}/*")];
     let is_ip = host.starts_with('[') || host.parse::<std::net::Ipv4Addr>().is_ok();
-    if is_ip || !host.contains('.') {
-        return vec![format!("{scheme}://{literal}{port}/*")];
+    if is_ip || !host.contains('.') || host.ends_with('.') {
+        return exact();
     }
-    let site = host.strip_prefix("www.").filter(|rest| rest.contains('.')).unwrap_or(host);
+    // A registrable domain or a name under one, never a public suffix.
+    let below_suffix = |name: &str| psl::domain(name.as_bytes()).is_some();
+    let site = host.strip_prefix("www.").filter(|rest| below_suffix(rest)).unwrap_or(host);
+    if !below_suffix(site) {
+        return exact();
+    }
     let schemes: &[&str] = if scheme == "http" { &["http", "https"] } else { &["https"] };
     schemes
         .iter()
@@ -363,6 +388,33 @@ mod tests {
     }
 
     #[test]
+    fn popover_is_opt_in_and_turns_on_the_tray_on_macos_and_windows() {
+        let mut config = config_for("https://example.com");
+        let mut window = serde_json::to_value(config.windows[0].clone()).unwrap();
+        window.as_object_mut().unwrap().remove("popover");
+        config.windows[0] = serde_json::from_value(window).unwrap();
+        assert!(!config.windows[0].popover);
+        assert!(!config.is_popover());
+
+        config.system_tray = FunctionON {
+            macos: false,
+            linux: false,
+            windows: false,
+        };
+        assert!(!config.show_system_tray());
+
+        config.windows[0].popover = true;
+        config.windows[0].hide_dock_icon = false;
+        let supported = cfg!(any(target_os = "macos", target_os = "windows"));
+        assert_eq!(config.is_popover(), supported);
+        assert_eq!(config.show_system_tray(), supported);
+        assert_eq!(config.hides_dock_icon(), supported);
+
+        config.windows.clear();
+        assert!(!config.is_popover());
+    }
+
+    #[test]
     fn site_styles_stay_on_unless_the_builder_turns_them_off() {
         let window = config_for("https://example.com").windows.remove(0);
         let mut window = serde_json::to_value(window).unwrap();
@@ -442,6 +494,7 @@ mod tests {
             "send_notification",
             "close_notification",
             "set_zoom",
+            "plugin:opener|open_url",
             "plugin:window|is_fullscreen",
         ] {
             for label in ["pake", "pake-1"] {
@@ -565,6 +618,52 @@ mod tests {
     }
 
     #[test]
+    fn remote_ipc_covers_the_site_but_never_crosses_a_public_suffix() {
+        // Upstream V3.22.0 pairs only the apex and `www.` (#1457); Nativy also
+        // grants subdomains, but stops at the public suffix like upstream does.
+        let apex = resolve(&config_for("https://facebook.com/me"));
+        for url in ["https://www.facebook.com/friends", "https://facebook.com/me", "https://m.facebook.com/"] {
+            assert!(allows(&apex, "plugin:opener|open_url", "pake", Some(url)), "denied {url}");
+        }
+        for url in [
+            "http://www.facebook.com/",
+            "https://www.facebook.com:8443/",
+            "https://facebook.com.evil.com/",
+        ] {
+            assert!(!allows(&apex, "plugin:opener|open_url", "pake", Some(url)), "allowed {url}");
+        }
+
+        let bbc = resolve(&config_for("https://www.bbc.co.uk/news"));
+        for url in ["https://bbc.co.uk/", "https://sub.bbc.co.uk/"] {
+            assert!(allows(&bbc, "plugin:opener|open_url", "pake", Some(url)), "denied {url}");
+        }
+        for url in ["https://co.uk/", "https://evil.co.uk/"] {
+            assert!(!allows(&bbc, "plugin:opener|open_url", "pake", Some(url)), "allowed {url}");
+        }
+
+        // A tenant of a private suffix covers itself, never its neighbours.
+        let pages = resolve(&config_for("https://user.github.io/site"));
+        assert!(allows(&pages, "set_zoom", "pake", Some("https://user.github.io/x")));
+        assert!(!allows(&pages, "set_zoom", "pake", Some("https://other.github.io/")));
+    }
+
+    #[test]
+    fn site_origins_keep_www_before_a_public_suffix() {
+        assert_eq!(
+            site_origins("https", "www.github.io", ""),
+            vec!["https://www.github.io/*", "https://*.www.github.io/*"]
+        );
+        assert_eq!(
+            site_origins("https", "www.co.uk", ""),
+            vec!["https://www.co.uk/*", "https://*.www.co.uk/*"]
+        );
+        // A public suffix itself gets the exact grant and nothing under it.
+        assert_eq!(site_origins("https", "github.io", ""), vec!["https://github.io/*"]);
+        assert_eq!(site_origins("https", "co.uk", ""), vec!["https://co.uk/*"]);
+        assert_eq!(site_origins("https", "example.com.", ""), vec!["https://example.com./*"]);
+    }
+
+    #[test]
     fn remote_ipc_rejects_pattern_hosts_and_non_web_schemes() {
         for url in [
             "https://*.example.com/",
@@ -653,5 +752,18 @@ mod tests {
             "pake",
             Some("https://example.com/")
         ));
+        for forbidden in [
+            "plugin:opener|open_path",
+            "plugin:opener|reveal_item_in_dir",
+        ] {
+            assert!(
+                !allows(&acl, forbidden, "pake", None),
+                "unexpected local permission for {forbidden}"
+            );
+            assert!(
+                !allows(&acl, forbidden, "pake", Some("https://example.com/")),
+                "unexpected remote permission for {forbidden}"
+            );
+        }
     }
 }

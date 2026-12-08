@@ -179,7 +179,7 @@ export const OPTIONS: OptionDef[] = [
     help: "Local files, added after the CSS and JavaScript above.",
   },
   {
-    key: "runScriptsEarly", label: "Run custom JavaScript early", group: "content", kind: "bool", advanced: true, platforms: ["windows"],
+    key: "runScriptsEarly", label: "Run custom JavaScript early", group: "content", kind: "bool", advanced: true,
     help: "Runs it as each page starts, before the site's own scripts, instead of once the page has loaded. The page is still empty then. Apps built with pake-cli always wait.",
   },
 

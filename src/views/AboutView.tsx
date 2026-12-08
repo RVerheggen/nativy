@@ -12,8 +12,8 @@ export function AboutView() {
   const { snapshot, backend } = useStore();
   const { check, available, checkNow, openDialog } = useUpdates();
   const mod = modKey(snapshot.platform.os);
-  // Windows web apps are made from Nativy's runtime (see `madeFromRuntime`).
-  const runtime = snapshot.platform.os === "windows" && !snapshot.settings.buildWithPakeCli;
+  // Apps are made from Nativy's runtime (see `madeFromRuntime`).
+  const runtime = !snapshot.settings.buildWithPakeCli;
   const link = (url: string, label: string) => (
     <Button size="sm" variant="ghost" icon={<ExternalLink size={14} />} onClick={() => void backend.openUrl(url).catch(() => {})}>
       {label}

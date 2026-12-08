@@ -339,9 +339,17 @@ pub fn runtime_for(handle: &AppHandle, app: &AppEntry, settings: &Settings, os: 
 /// Where apps made from the runtime are installed, for this user.
 pub fn runtime_places(handle: &AppHandle) -> AppResult<runtimeapp::Places> {
     let resolver = handle.path();
-    let local = resolver.local_data_dir().map_err(|e| AppError::new("IO", e.to_string()))?;
-    let roaming = resolver.data_dir().map_err(|e| AppError::new("IO", e.to_string()))?;
-    Ok(runtimeapp::Places::new(&local, &roaming))
+    let io = |e: tauri::Error| AppError::new("IO", e.to_string());
+    Ok(match std::env::consts::OS {
+        // Signed with Nativy's own identity, as pake-cli builds are.
+        "macos" => {
+            let signing = handle.state::<AppState>().paths.data_dir.join("signing");
+            runtimeapp::Places::macos(&resolver.home_dir().map_err(io)?, Some(signing))
+        }
+        // `data_dir` is $XDG_DATA_HOME, usually ~/.local/share.
+        "linux" => runtimeapp::Places::linux(&resolver.data_dir().map_err(io)?),
+        _ => runtimeapp::Places::new(&resolver.local_data_dir().map_err(io)?, &resolver.data_dir().map_err(io)?),
+    })
 }
 
 /// Make the app from Nativy's runtime (see `runtimeapp`): no compiler, so it

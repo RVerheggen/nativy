@@ -39,9 +39,10 @@ pub fn get_pake_config() -> (PakeConfig, Config) {
     let runtime_dir: Option<PathBuf> = None;
     match apply_runtime_override(pake_config, tauri_config, runtime_dir.as_deref()) {
         Ok(configs) => {
-            // A new start, so last start's warnings no longer apply.
-            if let Some(dir) = &runtime_dir {
+            // A new start, so last start's error and warnings no longer apply.
+            if let Some(dir) = runtime_dir.as_deref().map(report_dir) {
                 let _ = std::fs::remove_file(dir.join(WARNINGS_FILE));
+                let _ = std::fs::remove_file(dir.join(ERROR_FILE));
             }
             configs
         }
@@ -192,6 +193,7 @@ fn apply_runtime_override(
     }
     pake_config.runtime_extensions = runtime_extensions(dir);
     pake_config.runtime_site = runtime_site(dir, &pake_config.windows[0])?;
+    pake_config.runtime_icon = Some(dir.join("icon.png")).filter(|icon| icon.is_file());
     pake_config.runtime_app = true;
     tauri_config.identifier = app.identifier;
     tauri_config.product_name = Some(app.name);
@@ -209,14 +211,37 @@ pub fn report_warning(message: &str) {
     eprintln!("[Nativy] {message}");
     #[cfg(feature = "runtime-template")]
     if let Some(dir) = env::current_exe().ok().and_then(|exe| runtime_dir_for_exe(&exe)) {
-        append_warning(&dir, message);
+        if dir.is_dir() {
+            append_warning(&report_dir(&dir), message);
+        }
     }
+}
+
+/// Where `last-error.txt` and `last-warnings.txt` go: next to `app.json`,
+/// except on macOS, where Nativy signs the bundle and a file written into it
+/// would break the signature. There they go to `nativy` in the app's data
+/// folder (`~/Library/Application Support/<identifier>`), when `app.json`
+/// names the app.
+#[cfg_attr(not(feature = "runtime-template"), allow(dead_code))]
+fn report_dir(runtime_dir: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        let identifier = std::fs::read_to_string(runtime_dir.join(APP_FILE))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|app| app["identifier"].as_str().map(String::from))
+            .filter(|id| is_valid_identifier(id));
+        if let Some(data) = identifier.and_then(|id| dirs::data_dir().map(|dir| dir.join(id))) {
+            return data.join(RUNTIME_DIR);
+        }
+    }
+    runtime_dir.to_path_buf()
 }
 
 #[cfg_attr(not(feature = "runtime-template"), allow(dead_code))]
 fn append_warning(dir: &Path, message: &str) {
     use std::io::Write;
-    if !dir.is_dir() {
+    if std::fs::create_dir_all(dir).is_err() {
         return;
     }
     let line = message.replace(['\r', '\n'], " ");
@@ -227,11 +252,11 @@ fn append_warning(dir: &Path, message: &str) {
 
 /// Nativy: an app that cannot start says why, instead of exiting silently
 /// (a Windows app has no console). The reason also goes to
-/// `nativy/last-error.txt` for Nativy to show.
+/// `last-error.txt` (see `report_dir`) for Nativy to show.
 fn report_fatal(error: &str, runtime_dir: Option<&Path>) {
     eprintln!("[Nativy] This app cannot start: {error}");
-    if let Some(dir) = runtime_dir {
-        if dir.is_dir() {
+    if let Some(dir) = runtime_dir.filter(|dir| dir.is_dir()).map(report_dir) {
+        if std::fs::create_dir_all(&dir).is_ok() {
             let _ = std::fs::write(dir.join(ERROR_FILE), format!("{error}\n"));
         }
     }
@@ -1274,6 +1299,15 @@ mod tests {
     }
 
     #[test]
+    fn the_app_icon_is_read_from_the_runtime_folder() {
+        let dir = runtime_dir(&[("app.json", RUNTIME_APP), ("icon.png", "png")]);
+        let (pake, tauri) = compiled_configs();
+        let (pake, _) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
+        assert_eq!(pake.runtime_icon, Some(dir.join("icon.png")));
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
     fn runtime_override_serves_a_local_window_from_its_site_folder() {
         let app = |url_type: &str, url: &str| {
             format!(
@@ -1295,6 +1329,7 @@ mod tests {
         let (pake, tauri) = compiled_configs();
         let (pake, _) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
         assert_eq!(pake.runtime_site, Some(dir.join("site")));
+        assert!(pake.runtime_icon.is_none());
         assert!(!pake.windows[0].remembers_last_url());
 
         // The entry must stay inside the folder.

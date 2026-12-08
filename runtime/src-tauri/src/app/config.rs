@@ -177,6 +177,11 @@ pub struct PakeConfig {
     /// app serves its pages from there instead of the template's own assets.
     #[serde(skip)]
     pub runtime_site: Option<std::path::PathBuf>,
+    /// Nativy: `nativy/icon.png`, the app's window icon. Linux shows it in
+    /// the title bar and task switcher; Windows uses the exe's own icon and
+    /// macOS the bundle's.
+    #[serde(skip)]
+    pub runtime_icon: Option<std::path::PathBuf>,
     /// Set when a runtime override supplied the app identity, so per-app
     /// directories follow the identifier rather than the product name.
     #[serde(skip)]

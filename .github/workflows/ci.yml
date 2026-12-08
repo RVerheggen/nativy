@@ -71,6 +71,14 @@ jobs:
       - name: Build and bundle the Tauri app
         run: npm run app:build
 
+      # Makes, renames and removes a real app from the runtime the build above
+      # bundled, in each platform's layout; on macOS also signs and verifies it.
+      - name: Make a real app from the runtime
+        working-directory: src-tauri
+        env:
+          NATIVY_RUNTIME: ${{ github.workspace }}/src-tauri/resources/runtime/${{ runner.os == 'Windows' && 'nativy-runtime.exe' || 'nativy-runtime' }}
+        run: cargo test --locked --lib runtimeapp::tests::makes_a_real_app_from_the_runtime -- --exact --ignored
+
       # Makes an app from the runtime the build above bundled, starts it and
       # checks it in the running page (REWRITE_PLAN.md phase 2).
       - name: Runtime end-to-end check

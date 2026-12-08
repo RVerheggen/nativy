@@ -135,15 +135,13 @@ export function SettingsView() {
           </Field>
         )}
 
-        {snapshot.platform.os === "windows" && (
-          <SwitchRow
-            id="pake-cli-builds"
-            checked={s.buildWithPakeCli}
-            onChange={(v) => save({ buildWithPakeCli: v })}
-            label="Build with pake-cli (legacy)"
-            description="Nativy makes web apps from its own runtime in a moment, with no build tools. Turn this on to compile every app with pake-cli instead, as before."
-          />
-        )}
+        <SwitchRow
+          id="pake-cli-builds"
+          checked={s.buildWithPakeCli}
+          onChange={(v) => save({ buildWithPakeCli: v })}
+          label="Build with pake-cli (legacy)"
+          description="Nativy makes web apps from its own runtime in a moment, with no build tools. Turn this on to compile every app with pake-cli instead, as before."
+        />
         <SwitchRow
           id="site-icons"
           checked={s.siteIcons}

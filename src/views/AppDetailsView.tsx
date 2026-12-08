@@ -118,7 +118,8 @@ export function AppDetailsView({ id }: { id: string }) {
   const built = app.artifacts.length > 0;
   const iconSrc = app.icon ? backend.iconUrl(app.icon) || null : null;
   const last = app.lastBuild;
-  const binary = app.artifacts.find((a) => a.format === "binary");
+  // What Nativy launches: the executable, or a macOS app bundle.
+  const binary = app.artifacts.find((a) => a.format === "binary" || a.format === "app");
 
   const openReset = async () => {
     setResetPaths(await backend.appDataPaths(app.id).catch(() => []));

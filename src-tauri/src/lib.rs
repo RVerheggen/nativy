@@ -1,12 +1,15 @@
 //! Nativy: turns websites into desktop apps by driving pake-cli.
 
 mod appdata;
+mod appicons;
 mod builder;
 mod commands;
 #[cfg(test)]
 mod e2e;
 mod envcheck;
 mod error;
+mod linuxapp;
+mod macapp;
 mod macsign;
 mod models;
 mod pake;

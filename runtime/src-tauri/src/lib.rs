@@ -449,6 +449,14 @@ pub fn run_app() {
         // Nativy: the app's own version, from nativy/app.json.
         context.config_mut().version = tauri_config.version.clone();
     }
+    // Nativy: the app's own window icon, where the platform takes it from
+    // the window (Linux).
+    if let Some(icon) = pake_config.runtime_icon.as_deref() {
+        match tauri::image::Image::from_path(icon) {
+            Ok(image) => context.set_default_window_icon(Some(image)),
+            Err(error) => crate::util::report_warning(&format!("The app's icon {} could not be read: {error}", icon.display())),
+        }
+    }
     // A runtime app made from local files serves them from its own folder.
     if let Some(site) = pake_config.runtime_site.clone() {
         context.set_assets(Box::new(app::local_site::LocalSite::new(site)));

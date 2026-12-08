@@ -53,7 +53,7 @@ pub fn icon_set(path: &Path) -> Result<ico::IconDir, String> {
 
 /// Any PNG as 8-bit RGBA. Sites serve palette, grey and 16-bit PNGs, which
 /// `ico`'s own reader refuses.
-fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+pub(crate) fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     let mut decoder = png::Decoder::new(Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA);
     let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
@@ -76,7 +76,7 @@ fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
 
 /// Centre a non-square image on a transparent square, so scaling keeps its
 /// proportions.
-fn square_canvas(rgba: &[u8], w: u32, h: u32) -> (Vec<u8>, u32) {
+pub(crate) fn square_canvas(rgba: &[u8], w: u32, h: u32) -> (Vec<u8>, u32) {
     if w == h {
         return (rgba.to_vec(), w);
     }
@@ -94,7 +94,7 @@ fn square_canvas(rgba: &[u8], w: u32, h: u32) -> (Vec<u8>, u32) {
 /// Scale RGBA by area averaging with premultiplied alpha: sharp when
 /// shrinking (the usual case, from 180–512 px site icons), smooth enough
 /// when growing a small favicon.
-fn resize(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Vec<u8> {
+pub(crate) fn resize(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Vec<u8> {
     let mut out = vec![0u8; (dw * dh * 4) as usize];
     let (fx, fy) = (sw as f64 / dw as f64, sh as f64 / dh as f64);
     for dy in 0..dh {

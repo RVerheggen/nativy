@@ -4,9 +4,10 @@
 //! `nativy/app.json`, which the runtime reads at launch. Seconds become
 //! milliseconds, and no Node, Rust or build tools are needed.
 //!
-//! Windows only for now. macOS and Linux, and apps with options only a
-//! compiled build has (WebAssembly headers, debug builds), still go through
-//! pake-cli; so does every app when the "Build with pake-cli" setting is on.
+//! Windows, macOS and Linux each have their own layout (`Places`). Apps with
+//! options only a compiled build has (WebAssembly headers, debug builds)
+//! still go through pake-cli; so does every app when the "Build with
+//! pake-cli" setting is on.
 //! An app that opens local files gets a copy of them in `nativy/site`, which
 //! the runtime serves (upstream's `local_site.rs`).
 
@@ -46,8 +47,8 @@ fn plain_path(path: &Path) -> PathBuf {
 pub fn pake_cli_reason(app: &AppEntry, settings: &Settings, os: &str) -> Option<&'static str> {
     if settings.build_with_pake_cli {
         Some("the setting to build with pake-cli is on")
-    } else if os != "windows" {
-        Some("apps are made from the runtime on Windows only so far")
+    } else if !matches!(os, "windows" | "macos" | "linux") {
+        Some("apps are made from the runtime on Windows, macOS and Linux only")
     } else if app.options.wasm {
         Some("WebAssembly apps need headers only a compiled build sets")
     } else if app.options.debug {
@@ -57,31 +58,76 @@ pub fn pake_cli_reason(app: &AppEntry, settings: &Settings, os: &str) -> Option<
     }
 }
 
-/// Where apps and their shortcuts go, per user: no administrator rights.
+/// Where apps and their menu entries go, per user: no administrator rights
+/// (REWRITE_PLAN.md section 5).
 pub struct Places {
-    /// `%LOCALAPPDATA%\Programs\Nativy Apps`; one folder per app inside.
+    /// `windows`, `macos` or `linux`: which layout below.
+    pub os: &'static str,
+    /// Windows: `%LOCALAPPDATA%\Programs\Nativy Apps`, one folder per app.
+    /// macOS: `~/Applications`, one `.app` per app. Linux:
+    /// `~/.local/share/nativy/apps`, one folder per app.
     pub programs: PathBuf,
-    /// The user's Start menu `Programs` folder.
+    /// Windows: the Start menu's `Programs` folder. Linux:
+    /// `~/.local/share/applications`. macOS: not used.
     pub start_menu: PathBuf,
+    /// Linux: `~/.local/share/icons`, for the menu's icon.
+    pub icons: PathBuf,
+    /// macOS: Nativy's signing folder (`macsign`). None signs ad hoc.
+    pub signing: Option<PathBuf>,
 }
 
 impl Places {
     pub fn new(local_data: &Path, roaming_data: &Path) -> Places {
         Places {
+            os: "windows",
             programs: local_data.join("Programs").join("Nativy Apps"),
             start_menu: roaming_data.join("Microsoft").join("Windows").join("Start Menu").join("Programs"),
+            icons: PathBuf::new(),
+            signing: None,
         }
     }
 
+    pub fn macos(home: &Path, signing: Option<PathBuf>) -> Places {
+        Places { os: "macos", programs: home.join("Applications"), start_menu: PathBuf::new(), icons: PathBuf::new(), signing }
+    }
+
+    /// `data_home` is `$XDG_DATA_HOME`, usually `~/.local/share`.
+    pub fn linux(data_home: &Path) -> Places {
+        Places {
+            os: "linux",
+            programs: data_home.join("nativy").join("apps"),
+            start_menu: data_home.join("applications"),
+            icons: data_home.join("icons"),
+            signing: None,
+        }
+    }
+
+    /// Every folder under `root`, for tests and the e2e check.
+    #[cfg(test)]
+    pub fn in_folder(os: &'static str, root: &Path) -> Places {
+        Places {
+            os,
+            programs: root.join("Programs"),
+            start_menu: root.join("Start Menu"),
+            icons: root.join("icons"),
+            signing: None,
+        }
+    }
+
+    /// Where the app is installed: its folder, or its bundle on macOS.
     pub fn app_dir(&self, app: &AppEntry) -> PathBuf {
-        self.programs.join(&app.identifier)
+        match self.os {
+            "macos" => find_bundle(&self.programs, &app.identifier)
+                .unwrap_or_else(|| self.programs.join(format!("{}.app", exe_stem(&app.name)))),
+            _ => self.programs.join(&app.identifier),
+        }
     }
 }
 
 /// The app's settings for the runtime: what pake-cli would compile into
 /// `pake.json` (its `buildWindowConfigOverrides` and `injectCustomCode`),
-/// as an override of the runtime's defaults. Windows values only.
-pub fn app_json(app: &AppEntry, tray_icon: Option<&str>) -> Value {
+/// as an override of the runtime's defaults, for `os`.
+pub fn app_json(app: &AppEntry, tray_icon: Option<&str>, os: &str) -> Value {
     let o = &app.options;
     let (url, url_type) = match app.source {
         SourceKind::Web => {
@@ -104,17 +150,18 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>) -> Value {
     put("fullscreen", json!(o.fullscreen));
     put("maximize", json!(o.maximize));
     put("resizable", json!(true));
-    put("hide_title_bar", json!(false));
-    put("hide_window_decorations", json!(o.hide_window_decorations));
+    // Each platform has its own way to drop the title bar.
+    put("hide_title_bar", json!(os == "macos" && o.hide_title_bar));
+    put("hide_window_decorations", json!(os != "macos" && o.hide_window_decorations));
     put("always_on_top", json!(o.always_on_top));
     put("dark_mode", json!(o.dark_mode));
     put("activation_shortcut", json!(o.activation_shortcut.trim()));
     put("disabled_web_shortcuts", json!(o.disabled_web_shortcuts));
-    // pake-cli's default off macOS; the runtime's own default is true.
-    put("hide_on_close", json!(o.hide_on_close.unwrap_or(false)));
+    // pake-cli's default: on for macOS, off elsewhere.
+    put("hide_on_close", json!(o.hide_on_close.unwrap_or(os == "macos")));
     put("incognito", json!(o.incognito));
     put("restore_last_url", json!(o.restore_last_url));
-    put("password_autosave", json!(o.password_autosave));
+    put("password_autosave", json!(os == "windows" && o.password_autosave));
     let title = o.title.trim();
     put("title", if title.is_empty() { Value::Null } else { json!(title) });
     put("enable_wasm", json!(false));
@@ -134,9 +181,12 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>) -> Value {
     config.insert("windows".into(), json!([Value::Object(window)]));
     let user_agent = o.user_agent.trim();
     if !user_agent.is_empty() {
-        config.insert("user_agent".into(), json!({ "windows": user_agent }));
+        config.insert("user_agent".into(), json!({ os: user_agent }));
     }
-    config.insert("system_tray".into(), json!({ "windows": o.show_system_tray }));
+    config.insert("system_tray".into(), json!({ os: o.show_system_tray }));
+    if os == "macos" {
+        config.insert("basic_auth".into(), json!(o.basic_auth));
+    }
     if let (true, Some(tray)) = (o.show_system_tray, tray_icon) {
         config.insert("system_tray_path".into(), json!(tray));
     }
@@ -314,7 +364,29 @@ pub fn exe_stem(name: &str) -> String {
 /// holds the runtime's settings. Such an app keeps its saved state in step
 /// with its settings itself.
 pub fn is_made_from_runtime(app: &AppEntry) -> bool {
-    app.output_dir.as_ref().is_some_and(|dir| Path::new(dir).join("nativy").join("app.json").is_file())
+    app.output_dir.as_ref().is_some_and(|dir| config_dir_of(Path::new(dir)).join("app.json").is_file())
+}
+
+/// The `nativy` folder of an installed app: in `Contents/Resources` of a
+/// macOS bundle, else in the app's folder.
+pub fn config_dir_of(installed: &Path) -> PathBuf {
+    if installed.extension().is_some_and(|ext| ext == "app") {
+        installed.join("Contents").join("Resources").join("nativy")
+    } else {
+        installed.join("nativy")
+    }
+}
+
+/// Where the runtime writes `last-error.txt` and `last-warnings.txt`: next to
+/// `app.json`, except in a macOS bundle, which is signed. There they go to
+/// the app's data folder (the runtime's `util::report_dir`).
+fn report_dir_of(installed: &Path, identifier: &str) -> PathBuf {
+    match std::env::var_os("HOME") {
+        Some(home) if installed.extension().is_some_and(|ext| ext == "app") => {
+            Path::new(&home).join("Library").join("Application Support").join(identifier).join("nativy")
+        }
+        _ => config_dir_of(installed),
+    }
 }
 
 /// Why an app made from the runtime could not start, and the problems of
@@ -330,7 +402,7 @@ pub fn problems(app: &AppEntry) -> Problems {
     if !is_made_from_runtime(app) {
         return Problems::default();
     }
-    let dir = Path::new(app.output_dir.as_deref().unwrap_or_default()).join("nativy");
+    let dir = report_dir_of(Path::new(app.output_dir.as_deref().unwrap_or_default()), &app.identifier);
     let read = |file: &str| std::fs::read_to_string(dir.join(file)).unwrap_or_default();
     let error = read("last-error.txt").trim().to_string();
     Problems {
@@ -362,8 +434,10 @@ fn remove_unless_running(path: &Path, name: &str) -> Result<(), String> {
     }
 }
 
-/// Make or update `app` from `runtime`: one folder per app under
-/// `places.programs`, a Start menu shortcut and an uninstall entry. `icon`
+/// Make or update `app` from `runtime` in the layout of `places.os`
+/// (REWRITE_PLAN.md section 5): on Windows one folder per app with a Start
+/// menu shortcut and an uninstall entry; on macOS a signed `.app` in
+/// `~/Applications`; on Linux one folder per app with a menu entry. `icon`
 /// is the image the app shows (PNG or ICO; others keep the runtime's icon).
 /// `log` receives a line for each step worth knowing.
 pub fn create(
@@ -373,9 +447,84 @@ pub fn create(
     places: &Places,
     mut log: impl FnMut(String),
 ) -> Result<Artifact, String> {
+    let square = match icon.map(crate::appicons::load) {
+        Some(Ok(square)) => Some(square),
+        Some(Err(e)) => {
+            log(format!("[nativy] Icon: {e}; the app keeps Nativy's icon."));
+            None
+        }
+        None => None,
+    };
+    match places.os {
+        "windows" => create_windows(app, runtime, icon, square.as_ref(), places, &mut log),
+        "macos" => create_macos(app, runtime, square.as_ref(), places, &mut log),
+        _ => create_linux(app, runtime, square.as_ref(), places, &mut log),
+    }
+}
+
+/// What every platform puts in the app's `nativy` folder: its settings, page
+/// code, icons and, for a local app, its pages. `licence_dir` receives the
+/// runtime's licence and notice (GPL-3.0: they go with every copy).
+fn write_config(
+    app: &AppEntry,
+    os: &str,
+    config_dir: &Path,
+    square: Option<&crate::appicons::Square>,
+    runtime: &Path,
+    licence_dir: &Path,
+    log: &mut impl FnMut(String),
+) -> Result<(), String> {
+    std::fs::create_dir_all(config_dir).map_err(|e| format!("cannot create {}: {e}", config_dir.display()))?;
+    // The tray icon, and the window icon where the window shows it (Linux).
+    let mut tray = None;
+    for (file, size) in [("tray.png", 256), ("icon.png", 256)] {
+        let path = config_dir.join(file);
+        match square.map(|s| s.png(size)) {
+            Some(Ok(png)) => {
+                crate::util::atomic_write(&path, &png).map_err(|e| e.to_string())?;
+                if file == "tray.png" {
+                    tray = Some(file);
+                }
+            }
+            Some(Err(e)) => log(format!("[nativy] Icon: {e}")),
+            None => {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+    write_site(app, config_dir, log)?;
+    let settings = serde_json::to_string_pretty(&app_json(app, tray, os)).map_err(|e| e.to_string())?;
+    crate::util::atomic_write(&config_dir.join("app.json"), settings.as_bytes()).map_err(|e| e.to_string())?;
+    let code = page_code(app)?;
+    for (body, file) in [(&code.css, "custom.css"), (&code.js, "custom.js")] {
+        let path = config_dir.join(file);
+        if body.is_empty() {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            crate::util::atomic_write(&path, body.as_bytes()).map_err(|e| e.to_string())?;
+        }
+    }
+    let _ = std::fs::remove_file(config_dir.join("last-error.txt"));
+    if let Some(from) = runtime.parent() {
+        for file in ["LICENSE.txt", "NOTICE.md"] {
+            if from.join(file).is_file() {
+                let _ = std::fs::copy(from.join(file), licence_dir.join(file));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn create_windows(
+    app: &AppEntry,
+    runtime: &Path,
+    icon: Option<&Path>,
+    square: Option<&crate::appicons::Square>,
+    places: &Places,
+    log: &mut impl FnMut(String),
+) -> Result<Artifact, String> {
     let dir = places.app_dir(app);
-    let config_dir = dir.join("nativy");
-    std::fs::create_dir_all(&config_dir).map_err(|e| format!("cannot create {}: {e}", config_dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let record = read_record(&dir);
     let stem = exe_stem(&app.name);
     let exe = dir.join(format!("{stem}.exe"));
@@ -383,15 +532,10 @@ pub fn create(
     // Brand a copy first, so a failure leaves the installed app as it was.
     let staged = dir.join(format!("{stem}.exe.new"));
     std::fs::copy(runtime, &staged).map_err(|e| format!("cannot copy the runtime: {e}"))?;
-    let icons = match icon {
-        Some(path) => match crate::winbrand::icon_set(path) {
-            Ok(set) => Some(set),
-            Err(e) => {
-                log(format!("[nativy] Icon: {e}; the app keeps Nativy's icon."));
-                None
-            }
-        },
-        None => None,
+    // The exe's icons: an ICO as it is, a PNG at the sizes Windows asks for.
+    let icons = match (icon, square) {
+        (Some(path), Some(_)) => crate::winbrand::icon_set(path).ok(),
+        _ => None,
     };
     #[cfg(windows)]
     {
@@ -408,6 +552,8 @@ pub fn create(
             return Err(e);
         }
     }
+    #[cfg(not(windows))]
+    let _ = icons;
 
     // The app cannot be replaced while it runs, under its old name or new.
     let old_exe = record.exe.as_ref().map(|n| dir.join(n)).filter(|p| *p != exe);
@@ -418,40 +564,7 @@ pub fn create(
         }
     }
     std::fs::rename(&staged, &exe).map_err(|e| format!("cannot install {}: {e}", exe.display()))?;
-
-    // Settings and page code, read by the runtime at every launch.
-    let tray = match &icons {
-        Some(set) => {
-            let tray = config_dir.join("tray.png");
-            let biggest = set.entries().iter().max_by_key(|e| e.width()).and_then(|e| e.decode().ok());
-            match biggest.map(|image| std::fs::File::create(&tray).map(|f| image.write_png(f))) {
-                Some(Ok(Ok(()))) => Some("tray.png"),
-                _ => None,
-            }
-        }
-        None => None,
-    };
-    write_site(app, &config_dir, &mut log)?;
-    let settings = serde_json::to_string_pretty(&app_json(app, tray)).map_err(|e| e.to_string())?;
-    crate::util::atomic_write(&config_dir.join("app.json"), settings.as_bytes()).map_err(|e| e.to_string())?;
-    let code = page_code(app)?;
-    for (body, file) in [(&code.css, "custom.css"), (&code.js, "custom.js")] {
-        let path = config_dir.join(file);
-        if body.is_empty() {
-            let _ = std::fs::remove_file(&path);
-        } else {
-            crate::util::atomic_write(&path, body.as_bytes()).map_err(|e| e.to_string())?;
-        }
-    }
-    let _ = std::fs::remove_file(config_dir.join("last-error.txt"));
-    // GPL-3.0: the licence and the notice of changes go with every copy.
-    if let Some(from) = runtime.parent() {
-        for file in ["LICENSE.txt", "NOTICE.md"] {
-            if from.join(file).is_file() {
-                let _ = std::fs::copy(from.join(file), dir.join(file));
-            }
-        }
-    }
+    write_config(app, "windows", &dir.join("nativy"), square, runtime, &dir, log)?;
 
     let size_bytes = std::fs::metadata(&exe).map(|m| m.len()).unwrap_or(0);
     let shortcut = shortcut_path(places, &stem, &record);
@@ -482,6 +595,204 @@ pub fn create(
     Ok(Artifact { path: exe.to_string_lossy().into_owned(), size_bytes, format: "binary".into() })
 }
 
+/// The `.app` in `programs` whose `nativy/app.json` names `identifier`.
+fn find_bundle(programs: &Path, identifier: &str) -> Option<PathBuf> {
+    std::fs::read_dir(programs).ok()?.filter_map(Result::ok).map(|entry| entry.path()).find(|path| {
+        path.extension().is_some_and(|ext| ext == "app")
+            && std::fs::read_to_string(config_dir_of(path).join("app.json"))
+                .ok()
+                .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                .is_some_and(|value| value["identifier"] == identifier)
+    })
+}
+
+/// `<name>.app`, unless another app already has that name: then
+/// `<name> (Nativy).app`, as Windows does for shortcuts.
+fn bundle_path(places: &Places, stem: &str, ours: Option<&Path>) -> PathBuf {
+    let plain = places.programs.join(format!("{stem}.app"));
+    if ours == Some(plain.as_path()) || !plain.exists() {
+        plain
+    } else {
+        places.programs.join(format!("{stem} (Nativy).app"))
+    }
+}
+
+/// Make a fixed copy of the runtime executable.
+fn copy_executable(runtime: &Path, to: &Path) -> Result<(), String> {
+    std::fs::copy(runtime, to).map_err(|e| format!("cannot copy the runtime: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn create_macos(
+    app: &AppEntry,
+    runtime: &Path,
+    square: Option<&crate::appicons::Square>,
+    places: &Places,
+    log: &mut impl FnMut(String),
+) -> Result<Artifact, String> {
+    std::fs::create_dir_all(&places.programs).map_err(|e| format!("cannot create {}: {e}", places.programs.display()))?;
+    let stem = exe_stem(&app.name);
+    let existing = find_bundle(&places.programs, &app.identifier);
+    let bundle = bundle_path(places, &stem, existing.as_deref());
+
+    // Build the whole bundle aside and sign it, so a failure leaves the
+    // installed app as it was. The folder has no .app name, so Launch
+    // Services does not list it.
+    let staging = places.programs.join(format!(".nativy-{}", app.identifier));
+    let _ = std::fs::remove_dir_all(&staging);
+    let staged = staging.join(format!("{stem}.app"));
+    let built = (|| {
+        let contents = staged.join("Contents");
+        let resources = contents.join("Resources");
+        std::fs::create_dir_all(contents.join("MacOS")).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&resources).map_err(|e| e.to_string())?;
+        copy_executable(runtime, &contents.join("MacOS").join(&stem))?;
+        let icon = match square.map(|s| s.icns()) {
+            Some(Ok(icns)) => {
+                std::fs::write(resources.join("AppIcon.icns"), icns).map_err(|e| e.to_string())?;
+                true
+            }
+            Some(Err(e)) => {
+                log(format!("[nativy] Icon: {e}; the app keeps Nativy's icon."));
+                false
+            }
+            None => false,
+        };
+        std::fs::write(contents.join("Info.plist"), crate::macapp::info_plist(app, &stem, icon)).map_err(|e| e.to_string())?;
+        std::fs::write(contents.join("PkgInfo"), "APPL????").map_err(|e| e.to_string())?;
+        write_config(app, "macos", &resources.join("nativy"), square, runtime, &resources, log)?;
+        let entitlements = staging.join("entitlements.plist");
+        std::fs::write(&entitlements, crate::macapp::entitlements(app)).map_err(|e| e.to_string())?;
+        crate::macapp::sign(&staged, &entitlements, places.signing.as_deref(), log)
+    })();
+    if let Err(e) = built {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(e);
+    }
+
+    // Replace the installed bundle, unless the app is open.
+    for old in existing.iter().chain(std::iter::once(&bundle)) {
+        if !old.exists() {
+            continue;
+        }
+        if is_running(&old.join("Contents").join("MacOS")) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(format!("{} is open. Close it, then try again.", app.name));
+        }
+        crate::macapp::unregister(old);
+        std::fs::remove_dir_all(old).map_err(|e| format!("cannot replace {}: {e}", old.display()))?;
+    }
+    std::fs::rename(&staged, &bundle).map_err(|e| format!("cannot install {}: {e}", bundle.display()))?;
+    let _ = std::fs::remove_dir_all(&staging);
+    crate::macapp::register(&bundle);
+    log(format!("[nativy] Installed: {}", bundle.display()));
+    let size_bytes = std::fs::metadata(bundle.join("Contents").join("MacOS").join(&stem)).map(|m| m.len()).unwrap_or(0);
+    Ok(Artifact { path: bundle.to_string_lossy().into_owned(), size_bytes, format: "app".into() })
+}
+
+/// Linux: the menu icon's sizes, in `hicolor`.
+const LINUX_ICON_SIZES: [u32; 6] = [32, 48, 64, 128, 256, 512];
+
+fn create_linux(
+    app: &AppEntry,
+    runtime: &Path,
+    square: Option<&crate::appicons::Square>,
+    places: &Places,
+    log: &mut impl FnMut(String),
+) -> Result<Artifact, String> {
+    let dir = places.app_dir(app);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    // Named after the identifier: GTK takes the window's class from the
+    // program's name, and the menu entry matches it (StartupWMClass).
+    let exe = dir.join(&app.identifier);
+    let staged = dir.join(format!("{}.new", app.identifier));
+    copy_executable(runtime, &staged)?;
+    if is_running(&exe) {
+        let _ = std::fs::remove_file(&staged);
+        return Err(format!("{} is open. Close it, then try again.", app.name));
+    }
+    std::fs::rename(&staged, &exe).map_err(|e| format!("cannot install {}: {e}", exe.display()))?;
+    write_config(app, "linux", &dir.join("nativy"), square, runtime, &dir, log)?;
+
+    // The menu entry and its icon.
+    for size in LINUX_ICON_SIZES {
+        let path = linux_icon(places, size, &app.identifier);
+        match square.map(|s| s.png(size)) {
+            Some(Ok(png)) => {
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                crate::util::atomic_write(&path, &png).map_err(|e| e.to_string())?;
+            }
+            _ => {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+    let entry = linux_entry(places, &app.identifier);
+    std::fs::create_dir_all(&places.start_menu).map_err(|e| e.to_string())?;
+    let text = crate::linuxapp::desktop_entry(app, &exe, square.is_some());
+    crate::util::atomic_write(&entry, text.as_bytes()).map_err(|e| e.to_string())?;
+    crate::linuxapp::refresh_menu(&places.start_menu);
+    log(format!("[nativy] Menu entry: {}", entry.display()));
+    let size_bytes = std::fs::metadata(&exe).map(|m| m.len()).unwrap_or(0);
+    Ok(Artifact { path: exe.to_string_lossy().into_owned(), size_bytes, format: "binary".into() })
+}
+
+fn linux_icon(places: &Places, size: u32, identifier: &str) -> PathBuf {
+    places.icons.join("hicolor").join(format!("{size}x{size}")).join("apps").join(format!("{identifier}.png"))
+}
+
+fn linux_entry(places: &Places, identifier: &str) -> PathBuf {
+    places.start_menu.join(format!("{identifier}.desktop"))
+}
+
+/// Whether a process runs a program from `path`: the program itself, or on
+/// macOS any program in a bundle's `Contents/MacOS` folder.
+fn is_running(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("pgrep")
+            .arg("-f")
+            .arg(regex_literal(&format!("{}/", path.display())))
+            .output()
+            .is_ok_and(|out| out.status.success())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(target) = std::fs::canonicalize(path) else {
+            return false;
+        };
+        std::fs::read_dir("/proc").into_iter().flatten().filter_map(Result::ok).any(|entry| {
+            std::fs::read_link(entry.path().join("exe")).is_ok_and(|exe| exe == target)
+        })
+    }
+    #[cfg(windows)]
+    {
+        // Windows refuses to remove a running exe; `remove_unless_running`
+        // uses that instead.
+        let _ = path;
+        false
+    }
+}
+
+/// `text` as a pattern that matches only itself (for `pgrep -f`).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn regex_literal(text: &str) -> String {
+    text.chars().fold(String::new(), |mut out, c| {
+        if ".^$*+?()[]{}|\\".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+        out
+    })
+}
+
 /// `<name>.lnk` in the Start menu, unless another program's shortcut has
 /// that name: then `<name> (Nativy).lnk`.
 fn shortcut_path(places: &Places, stem: &str, record: &Record) -> PathBuf {
@@ -494,28 +805,61 @@ fn shortcut_path(places: &Places, stem: &str, record: &Record) -> PathBuf {
     }
 }
 
-/// Remove an app made from the runtime: its folder, shortcut and uninstall
-/// entry. Its data (sign-ins, settings) stays, as Settings > Apps leaves it;
-/// "Reset app data" removes that. Nothing to do for an app built with
-/// pake-cli.
+/// Remove an app made from the runtime: its folder or bundle, and its
+/// shortcut, menu entry or uninstall entry. Its data (sign-ins, settings)
+/// stays, as Settings > Apps leaves it; "Reset app data" removes that.
+/// Nothing to do for an app built with pake-cli.
 pub fn remove(app: &AppEntry, places: &Places) -> Result<(), String> {
-    let dir = places.app_dir(app);
-    if !dir.is_dir() {
-        return Ok(());
-    }
-    let record = read_record(&dir);
-    if let Some(exe) = &record.exe {
-        remove_unless_running(&dir.join(exe), &app.name)?;
-    }
-    std::fs::remove_dir_all(&dir).map_err(|e| format!("cannot remove {}: {e}", dir.display()))?;
-    #[cfg(windows)]
-    {
-        if let Some(shortcut) = &record.shortcut {
-            crate::winbrand::remove_shortcut(Path::new(shortcut));
+    let running = || Err(format!("{} is open. Close it, then try again.", app.name));
+    match places.os {
+        "macos" => {
+            let Some(bundle) = find_bundle(&places.programs, &app.identifier) else {
+                return Ok(());
+            };
+            if is_running(&bundle.join("Contents").join("MacOS")) {
+                return running();
+            }
+            crate::macapp::unregister(&bundle);
+            std::fs::remove_dir_all(&bundle).map_err(|e| format!("cannot remove {}: {e}", bundle.display()))
         }
-        crate::winbrand::unregister_uninstall(&app.identifier);
+        "linux" => {
+            let dir = places.app_dir(app);
+            if is_running(&dir.join(&app.identifier)) {
+                return running();
+            }
+            match std::fs::remove_dir_all(&dir) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("cannot remove {}: {e}", dir.display()));
+                }
+                _ => {}
+            }
+            let _ = std::fs::remove_file(linux_entry(places, &app.identifier));
+            for size in LINUX_ICON_SIZES {
+                let _ = std::fs::remove_file(linux_icon(places, size, &app.identifier));
+            }
+            crate::linuxapp::refresh_menu(&places.start_menu);
+            Ok(())
+        }
+        _ => {
+            let dir = places.app_dir(app);
+            if !dir.is_dir() {
+                return Ok(());
+            }
+            let record = read_record(&dir);
+            if let Some(exe) = &record.exe {
+                remove_unless_running(&dir.join(exe), &app.name)?;
+            }
+            std::fs::remove_dir_all(&dir).map_err(|e| format!("cannot remove {}: {e}", dir.display()))?;
+            #[cfg(windows)]
+            {
+                if let Some(shortcut) = &record.shortcut {
+                    crate::winbrand::remove_shortcut(Path::new(shortcut));
+                }
+                crate::winbrand::unregister_uninstall(&app.identifier);
+            }
+            Ok(())
+        }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -543,7 +887,7 @@ mod tests {
 
     #[test]
     fn app_json_names_the_app_and_every_window_setting() {
-        let value = app_json(&app(), None);
+        let value = app_json(&app(), None, "windows");
         assert_eq!(value["schemaVersion"], 1);
         assert_eq!(value["identifier"], "app.nativy.twitch.abcdef");
         assert_eq!(value["name"], "Twitch");
@@ -583,7 +927,7 @@ mod tests {
             safe_domain: "id.twitch.tv, Passport.example".into(),
             ..AppOptions::default()
         };
-        let value = app_json(&a, Some("tray.png"));
+        let value = app_json(&a, Some("tray.png"), "windows");
         let w = window(&value);
         assert_eq!(w["title"], "Live");
         assert_eq!(w["hide_on_close"], true);
@@ -595,7 +939,7 @@ mod tests {
         assert_eq!(value["config"]["system_tray_path"], "tray.png");
 
         a.options.internal_url_regex = "^https://only/".into();
-        assert_eq!(window(&app_json(&a, None))["internal_url_regex"], "^https://only/");
+        assert_eq!(window(&app_json(&a, None, "windows"))["internal_url_regex"], "^https://only/");
     }
 
     #[test]
@@ -656,12 +1000,96 @@ mod tests {
         assert_eq!(exe_stem("Company"), "Company");
     }
 
+    /// A stand-in runtime with a licence next to it, and a PNG icon.
+    fn fake_runtime(root: &Path) -> (PathBuf, PathBuf) {
+        let dir = root.join("runtime");
+        std::fs::create_dir_all(&dir).unwrap();
+        // codesign takes only a real program as a bundle's executable.
+        if cfg!(target_os = "macos") {
+            std::fs::copy("/usr/bin/true", dir.join("nativy-runtime")).unwrap();
+        } else {
+            std::fs::write(dir.join("nativy-runtime"), b"runtime").unwrap();
+        }
+        std::fs::write(dir.join("LICENSE.txt"), b"GPL").unwrap();
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, 64, 64);
+        encoder.set_color(png::ColorType::Rgba);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&[90; 64 * 64 * 4]).unwrap();
+        writer.finish().unwrap();
+        std::fs::write(root.join("icon.png"), png).unwrap();
+        (dir.join("nativy-runtime"), root.join("icon.png"))
+    }
+
     #[test]
-    fn only_windows_web_apps_skip_pake_cli() {
+    fn linux_layout_installs_a_menu_entry_and_removes_it() {
+        let root = temp("layout-linux");
+        let (runtime, icon) = fake_runtime(&root);
+        let places = Places::in_folder("linux", &root);
+        let mut a = app();
+        let made = create(&a, &runtime, Some(&icon), &places, |_| {}).unwrap();
+        let dir = places.app_dir(&a);
+        assert_eq!(PathBuf::from(&made.path), dir.join(&a.identifier));
+        assert_eq!(made.format, "binary");
+        for file in ["nativy/app.json", "nativy/icon.png", "nativy/tray.png", "LICENSE.txt"] {
+            assert!(dir.join(file).is_file(), "{file}");
+        }
+        let entry = places.start_menu.join(format!("{}.desktop", a.identifier));
+        assert!(std::fs::read_to_string(&entry).unwrap().contains(&format!("StartupWMClass={}", a.identifier)));
+        assert!(linux_icon(&places, 256, &a.identifier).is_file());
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("nativy/app.json")).unwrap()).unwrap();
+        assert_eq!(settings["config"]["system_tray"]["linux"], a.options.show_system_tray);
+
+        a.output_dir = Some(dir.to_string_lossy().into_owned());
+        assert!(is_made_from_runtime(&a));
+        remove(&a, &places).unwrap();
+        assert!(!dir.exists() && !entry.exists() && !linux_icon(&places, 256, &a.identifier).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn macos_layout_makes_a_bundle_that_follows_renames() {
+        let root = temp("layout-macos");
+        let (runtime, icon) = fake_runtime(&root);
+        let places = Places::in_folder("macos", &root);
+        // Another program already has the plain name.
+        std::fs::create_dir_all(places.programs.join("Twitch.app")).unwrap();
+        let mut a = app();
+        let made = create(&a, &runtime, Some(&icon), &places, |_| {}).unwrap();
+        let bundle = places.programs.join("Twitch (Nativy).app");
+        assert_eq!(PathBuf::from(&made.path), bundle);
+        assert_eq!(made.format, "app");
+        assert_eq!(places.app_dir(&a), bundle);
+        let contents = bundle.join("Contents");
+        for file in ["MacOS/Twitch", "Info.plist", "PkgInfo", "Resources/AppIcon.icns", "Resources/nativy/app.json", "Resources/LICENSE.txt"] {
+            assert!(contents.join(file).is_file(), "{file}");
+        }
+        assert!(std::fs::read_to_string(contents.join("Info.plist")).unwrap().contains("<string>Twitch</string>"));
+        assert!(!places.programs.join(format!(".nativy-{}", a.identifier)).exists(), "the staging folder goes");
+
+        // A rename moves the bundle; the other program's stays.
+        a.name = "Twitch TV".into();
+        create(&a, &runtime, Some(&icon), &places, |_| {}).unwrap();
+        assert!(!bundle.exists());
+        let renamed = places.programs.join("Twitch TV.app");
+        assert!(renamed.join("Contents/MacOS/Twitch TV").is_file());
+        assert!(places.programs.join("Twitch.app").is_dir());
+
+        a.output_dir = Some(renamed.to_string_lossy().into_owned());
+        assert!(is_made_from_runtime(&a));
+        remove(&a, &places).unwrap();
+        assert!(!renamed.exists() && places.programs.join("Twitch.app").is_dir());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn most_apps_skip_pake_cli() {
         let settings = Settings::default();
         let mut a = app();
-        assert_eq!(pake_cli_reason(&a, &settings, "windows"), None);
-        assert!(pake_cli_reason(&a, &settings, "macos").is_some());
+        for os in ["windows", "macos", "linux"] {
+            assert_eq!(pake_cli_reason(&a, &settings, os), None);
+        }
+        assert!(pake_cli_reason(&a, &settings, "freebsd").is_some());
         assert!(pake_cli_reason(&a, &Settings { build_with_pake_cli: true, ..Settings::default() }, "windows").is_some());
         a.options.wasm = true;
         assert!(pake_cli_reason(&a, &settings, "windows").is_some());
@@ -689,10 +1117,10 @@ mod tests {
         let dir = temp("local-entry");
         std::fs::write(dir.join("index.html"), "<p>hi</p>").unwrap();
         std::fs::write(dir.join("chart #1.html"), "<p>chart</p>").unwrap();
-        let folder = app_json(&local_app(&dir), None);
+        let folder = app_json(&local_app(&dir), None, "windows");
         assert_eq!(window(&folder)["url"], "index.html");
         assert_eq!(window(&folder)["url_type"], "local");
-        let file = app_json(&local_app(&dir.join("chart #1.html")), None);
+        let file = app_json(&local_app(&dir.join("chart #1.html")), None, "windows");
         assert_eq!(window(&file)["url"], "chart #1.html");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -741,7 +1169,7 @@ mod tests {
     fn makes_a_real_app_from_the_runtime() {
         let runtime = runtime_binary(None).expect("set NATIVY_RUNTIME to a built nativy-runtime");
         let root = std::env::temp_dir().join(format!("nativy-real-app-{}", std::process::id()));
-        let places = Places { programs: root.join("Programs"), start_menu: root.join("Start Menu") };
+        let places = Places::in_folder(std::env::consts::OS, &root);
         let icon = std::env::var_os("NATIVY_TEST_ICON").map(PathBuf::from).unwrap_or_else(|| {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../runtime/src-tauri/icons/icon.png")
         });
@@ -749,25 +1177,40 @@ mod tests {
         a.identifier = format!("app.nativy.test.p{}", std::process::id());
         a.options.app_version = "2.3.4".into();
         let mut lines = Vec::new();
+        let os = std::env::consts::OS;
+        // The exe on Windows, the bundle on macOS, the program on Linux.
+        let file = |name: &str, id: &str| match os {
+            "windows" => format!("{name}.exe"),
+            "macos" => format!("{name}.app"),
+            _ => id.to_string(),
+        };
         let made = create(&a, &runtime, Some(&icon), &places, |l| lines.push(l)).unwrap();
         println!("made {} ({} bytes)", made.path, made.size_bytes);
         let dir = places.app_dir(&a);
-        assert!(Path::new(&made.path).ends_with("Twitch.exe"));
-        let settings: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("nativy/app.json")).unwrap()).unwrap();
+        assert!(Path::new(&made.path).ends_with(file("Twitch", &a.identifier)), "{}", made.path);
+        let config = config_dir_of(&dir);
+        let settings: Value = serde_json::from_str(&std::fs::read_to_string(config.join("app.json")).unwrap()).unwrap();
         assert_eq!(settings["identifier"], a.identifier.as_str());
         // No custom code: no files for it.
-        assert!(!dir.join("nativy/custom.js").exists());
-        assert!(!dir.join("nativy/custom.css").exists());
+        assert!(!config.join("custom.js").exists());
+        assert!(!config.join("custom.css").exists());
+        if os == "macos" {
+            let verify = std::process::Command::new("codesign").args(["--verify", "--strict", "--verbose=2"]).arg(&dir).output().unwrap();
+            assert!(verify.status.success(), "{}\n{lines:?}", String::from_utf8_lossy(&verify.stderr));
+        }
 
-        // A rename replaces the exe and the shortcut.
+        // A rename replaces the exe or bundle and the shortcut.
         a.name = "Twitch Live".into();
         let renamed = create(&a, &runtime, Some(&icon), &places, |l| lines.push(l)).unwrap();
-        assert!(!Path::new(&made.path).exists());
-        assert!(Path::new(&renamed.path).ends_with("Twitch Live.exe"));
+        assert!(Path::new(&renamed.path).ends_with(file("Twitch Live", &a.identifier)), "{}", renamed.path);
+        if os != "linux" {
+            assert!(!Path::new(&made.path).exists());
+        }
         if cfg!(windows) {
             assert!(!places.start_menu.join("Twitch.lnk").exists());
             assert!(places.start_menu.join("Twitch Live.lnk").is_file());
         }
+        let dir = places.app_dir(&a);
         if std::env::var_os("NATIVY_KEEP_APP").is_some() {
             println!("kept in {}", dir.display());
             return;
@@ -787,7 +1230,7 @@ mod tests {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
         let runtime = runtime_binary(None).expect("set NATIVY_RUNTIME to a built nativy-runtime");
         let root = PathBuf::from(var("NATIVY_E2E_DIR"));
-        let places = Places { programs: root.join("Programs"), start_menu: root.join("Start Menu") };
+        let places = Places::in_folder(std::env::consts::OS, &root);
         let mut a = app();
         a.name = "Nativy E2E".into();
         a.identifier = format!("app.nativy.e2e.p{}", std::process::id());
@@ -816,7 +1259,7 @@ mod tests {
         let root = PathBuf::from(std::env::var("NATIVY_E2E_DIR").expect("set NATIVY_E2E_DIR"));
         let made: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(root.join("app.json")).unwrap()).unwrap();
-        let places = Places { programs: root.join("Programs"), start_menu: root.join("Start Menu") };
+        let places = Places::in_folder(std::env::consts::OS, &root);
         let mut a = app();
         a.name = "Nativy E2E".into();
         a.identifier = made["identifier"].as_str().unwrap().into();
@@ -827,7 +1270,7 @@ mod tests {
     #[test]
     fn a_taken_shortcut_name_gets_a_suffix() {
         let dir = std::env::temp_dir().join(format!("nativy-shortcut-{}", std::process::id()));
-        let places = Places { programs: dir.join("p"), start_menu: dir.join("s") };
+        let places = Places { start_menu: dir.join("s"), ..Places::in_folder("windows", &dir) };
         std::fs::create_dir_all(&places.start_menu).unwrap();
         let none = Record::default();
         assert_eq!(shortcut_path(&places, "Twitch", &none), places.start_menu.join("Twitch.lnk"));

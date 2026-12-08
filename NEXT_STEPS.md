@@ -28,7 +28,12 @@ Built, passing unit tests, clippy and `scripts/e2e-runtime.mjs` locally:
 - **Done 2026-12-08/09:** Pake V3.22.0 merged (see `runtime/UPSTREAM.md`), with the IPC grant stopping at a public suffix. `scripts/e2e-runtime.mjs` passes locally (9 checks), custom CSS `@import` fixed (now `<link>` elements), the Windows CI step added to `ci.yml`. Phase 2's deferred items are in `REWRITE_PLAN.md` §13 (14).
 1. **Push `rewrite-plan` (ask the owner first) and run CI on it:** `gh workflow run ci.yml --ref rewrite-plan`. Phase 2 is done when the new "Runtime end-to-end check" step passes there. Watch for: whether the runner can show a WebView2 window, and the `invoke.rs` tests that fail on this PC.
 2. ~~Local-file apps through the runtime~~ **Done 2026-12-09:** Nativy copies the pages into `nativy/site` (`runtimeapp::write_site`), and the e2e script checks a local-folder app (13 checks pass locally). WebAssembly local apps still use pake-cli: the runtime would need COOP/COEP headers on its local pages.
-3. **Phase 3:** macOS and Linux creation (REWRITE_PLAN.md section 5).
+3. **Phase 3, in progress (committed locally, `9ccbf9c`):** macOS and Linux creation is written (`runtimeapp::Places`, `macapp.rs`, `linuxapp.rs`, `appicons.rs`). Each layout is tested on every platform with a stand-in runtime; CI's new step "Make a real app from the runtime" makes, renames and removes a real one on all three (on macOS it also signs and checks the signature). **Not yet run anywhere real.** Still to do:
+   - Push and read that CI step on macOS and Linux.
+   - An end-to-end check that starts the app on macOS and Linux. They have no DevTools protocol, so the page should report its checks to the test server (`fetch` to its own origin), stepping through reloads with `sessionStorage`. That would also work on Windows and drop the DevTools port. On macOS and Linux CI, `app.localhost` and `www.app.localhost` may need lines in `/etc/hosts`; Linux needs `xvfb-run`.
+   - A start-up error has no dialog on macOS and Linux yet (Windows shows a message box); `last-error.txt` and Nativy's card still say why.
+   - One manual check on a real Mac: the icon, signing, camera permission kept across an update, Launchpad.
+   - Then the CHANGELOG entry (not written yet, since nothing is verified).
 
 The e2e script opens an app window, which takes focus: **ask the owner before running it locally.**
 

@@ -20,7 +20,7 @@ import { Badge, Button, Callout, Card, IconButton } from "../components/controls
 import { ConfirmDialog, DropdownMenu, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
 import { displayUrl, formatBytes, formatDuration, formatRelative } from "../lib/format";
-import { DEFAULT_OPTIONS, errorMessage, type AppEntry, type OS } from "../lib/types";
+import { DEFAULT_OPTIONS, errorMessage, madeFromRuntime, type AppEntry, type OS } from "../lib/types";
 import { OPTIONS, PLATFORM_LABEL, platformBadge } from "../lib/options";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
@@ -237,15 +237,23 @@ export function AppDetailsView({ id }: { id: string }) {
               <div className="card__body stack stack--sm">
                 <div className="progress" role="progressbar" aria-label={`Building ${app.name}`} />
                 <p className="small muted">
-                  The first build downloads pake-cli and the Rust toolchain and can take several minutes. Later builds reuse the cache.
+                  {madeFromRuntime(app, snapshot.platform.os, snapshot.settings)
+                    ? "Making the app from Nativy's runtime."
+                    : "The first build downloads pake-cli and the Rust toolchain and can take several minutes. Later builds reuse the cache."}
                 </p>
               </div>
             )}
             {!building && !last && (
               <div className="card__body">
                 <p className="small muted">
-                  Building turns this website into a native app with pake-cli {snapshot.pakeVersion}. Run the environment check in Settings first if
-                  this is your first build.
+                  {madeFromRuntime(app, snapshot.platform.os, snapshot.settings) ? (
+                    <>Building makes a native app from this website in a moment, from Nativy's runtime. No build tools are needed.</>
+                  ) : (
+                    <>
+                      Building turns this website into a native app with pake-cli {snapshot.pakeVersion}. Run the environment check in Settings first
+                      if this is your first build.
+                    </>
+                  )}
                 </p>
               </div>
             )}

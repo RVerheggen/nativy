@@ -10,11 +10,13 @@ mod error;
 mod macsign;
 mod models;
 mod pake;
+mod runtimeapp;
 mod siteicon;
 mod state;
 mod store;
 mod util;
 mod validate;
+mod winbrand;
 
 use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};

@@ -2204,6 +2204,8 @@ dependencies = [
 name = "nativy"
 version = "0.1.6"
 dependencies = [
+ "ico",
+ "png",
  "reqwest",
  "rustls",
  "serde",
@@ -2215,6 +2217,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "windows",
 ]
 
 [[package]]

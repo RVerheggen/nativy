@@ -178,6 +178,14 @@ export interface Settings {
   useCnMirror: boolean;
   /** Give apps without an image the site's own icon. */
   siteIcons: boolean;
+  /** Build every app with pake-cli instead of making it from the runtime. */
+  buildWithPakeCli: boolean;
+}
+
+/** Whether Nativy makes `app` from its own runtime (no compiler) rather
+ *  than building it with pake-cli. Mirrors `runtimeapp::pake_cli_reason`. */
+export function madeFromRuntime(app: Pick<AppEntry, "source" | "options">, os: OS, settings: Settings): boolean {
+  return os === "windows" && !settings.buildWithPakeCli && app.source === "web" && !app.options.wasm && !app.options.debug;
 }
 
 export interface Snapshot {

@@ -39,6 +39,7 @@ const DEFAULT_SETTINGS: Settings = {
   notifyOnComplete: true,
   useCnMirror: false,
   siteIcons: true,
+  buildWithPakeCli: false,
 };
 
 /** Where an app's icon comes from, as the Rust backend works it out. */

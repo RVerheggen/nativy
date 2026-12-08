@@ -12,6 +12,8 @@ export function AboutView() {
   const { snapshot, backend } = useStore();
   const { check, available, checkNow, openDialog } = useUpdates();
   const mod = modKey(snapshot.platform.os);
+  // Windows web apps are made from Nativy's runtime (see `madeFromRuntime`).
+  const runtime = snapshot.platform.os === "windows" && !snapshot.settings.buildWithPakeCli;
   const link = (url: string, label: string) => (
     <Button size="sm" variant="ghost" icon={<ExternalLink size={14} />} onClick={() => void backend.openUrl(url).catch(() => {})}>
       {label}
@@ -38,18 +40,34 @@ export function AboutView() {
       </div>
 
       <div className="stack">
-        <Card title="Built on pake-cli">
+        <Card title="Built on Pake">
           <div className="stack stack--sm small">
-            <p>
-              Nativy builds every app with the open-source <strong>pake-cli</strong> {snapshot.pakeVersion} (GPL-3.0), which it runs as a separate,
-              unmodified program. Apps it produces fall under pake-cli's output exception, so you choose their licence. Nativy is not affiliated
-              with or endorsed by the Pake project.
-            </p>
+            {runtime ? (
+              <>
+                <p>
+                  Nativy makes web apps from its own runtime, a modified version of the open-source <strong>Pake</strong> by tw93. The runtime is
+                  GPL-3.0, so the apps made from it are GPL-3.0 too. For apps you use yourself that changes nothing; it matters only if you share an
+                  app and want to keep its code closed. The runtime's source is in Nativy's repository.
+                </p>
+                <p>
+                  Apps that open a local file, and every app when <strong>Build with pake-cli</strong> is on, are built with the unmodified{" "}
+                  <strong>pake-cli</strong> {snapshot.pakeVersion} instead. Its output exception lets you choose the licence of those apps. Nativy
+                  is not affiliated with or endorsed by the Pake project.
+                </p>
+              </>
+            ) : (
+              <p>
+                Nativy builds every app with the open-source <strong>pake-cli</strong> {snapshot.pakeVersion} (GPL-3.0), which it runs as a
+                separate, unmodified program. Apps it produces fall under pake-cli's output exception, so you choose their licence. Nativy is not
+                affiliated with or endorsed by the Pake project.
+              </p>
+            )}
             <p className="muted">
               Ad removal is limited to Pake's built-in site styles (promoted posts on X, YouTube's banner ad) and the CSS or JavaScript you add.
               There is no network-level ad or tracker blocking.
             </p>
             <div className="row row--wrap" style={{ marginLeft: -12 }}>
+              {runtime && link(`${REPO_URL}/tree/main/runtime`, "Runtime source")}
               {link("https://github.com/tw93/Pake", "pake-cli source")}
               {link("https://www.npmjs.com/package/pake-cli", "npm package")}
             </div>

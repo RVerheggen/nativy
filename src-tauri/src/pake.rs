@@ -115,16 +115,21 @@ pub fn prepare(paths: &Paths, app: &AppEntry, os: &str, build_dir: &Path) -> App
         }
     }
 
-    // No icon of its own: the monogram Nativy shows for the app (drawn by the
-    // UI, see `monogram_path`), else the neutral default.
-    let monogram = monogram_path(paths, &app.id);
-    let icon = app.icon.clone().unwrap_or_else(|| {
-        if monogram.is_file() { monogram } else { paths.default_icon.clone() }.to_string_lossy().into_owned()
-    });
+    let icon = icon_for(paths, app);
     let config = config_json(app, os, &icon, &inject);
     let config_file = work.join("pake.config.json");
     util::atomic_write(&config_file, serde_json::to_string_pretty(&config)?.as_bytes())?;
     Ok(PreparedBuild { build_dir: build_dir.to_path_buf(), config_file })
+}
+
+/// The image an app is built with. No icon of its own: the monogram Nativy
+/// shows for the app (drawn by the UI, see `monogram_path`), else the
+/// neutral default.
+pub fn icon_for(paths: &Paths, app: &AppEntry) -> String {
+    let monogram = monogram_path(paths, &app.id);
+    app.icon.clone().unwrap_or_else(|| {
+        if monogram.is_file() { monogram } else { paths.default_icon.clone() }.to_string_lossy().into_owned()
+    })
 }
 
 /// Pake keeps the page zoom in the page's storage (`htmlZoom`), including

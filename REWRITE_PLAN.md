@@ -178,10 +178,11 @@ Nativy does this in Rust, with no compiler. The target time is under 5 s, most o
 The identifier stays stable across renames, as today.
 
 ### Windows
-- **Location:** `%LOCALAPPDATA%\Programs\Nativy Apps\<name>\`. This is per user, so there is no UAC prompt.
-- **Branding:** patch the exe's icon group and VERSIONINFO (ProductName, FileDescription, versions) with `BeginUpdateResource`/`UpdateResource` (Win32, through the `windows` crate, already in the dependency tree through Tauri). Convert the PNG to a multi-size ICO first.
-- **Start menu shortcut** (`.lnk`, through `IShellLink`) with the AppUserModelID set, so taskbar grouping and toasts use the app's identity.
-- **Uninstall entry** under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\<identifier>`. It points at Nativy (`nativy.exe --uninstall <id>`), or at a small uninstall script in the app folder.
+- **Location:** `%LOCALAPPDATA%\Programs\Nativy Apps\<identifier>\<name>.exe`. This is per user, so there is no UAC prompt. The folder follows the identifier, so a rename only renames the exe and the shortcut. `install.json` in the folder records the exe and shortcut it made, so a rename leaves no stale copy.
+- **Branding** (built: `src-tauri/src/winbrand.rs`): rewrite the exe's resources with `BeginUpdateResource`/`UpdateResource` (the `windows` crate, already in the dependency tree through Tauri). Every resource is kept except the icons and VERSIONINFO, which are replaced: a PNG becomes 16 to 256 px icons (scaled in Nativy, proportions kept), an ICO is used as it is, and VERSIONINFO carries the app's name and version. SVG, WebP, JPEG and ICNS icons keep the runtime's icon for now. A copy is branded first and moved into place last, so a failure leaves the installed app as it was.
+- **Start menu shortcut** (`.lnk`, through `IShellLink`) with the AppUserModelID set, so taskbar grouping and toasts use the app's identity. A name another program's shortcut already has gets ` (Nativy)` added.
+- **Uninstall entry** under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\<identifier>`. Its command closes the app, waits two seconds and removes the folder, the shortcut and the entry. The app's data (sign-ins) stays, as **Reset app data** in Nativy removes it.
+- **Updating a running app** is refused with "Close it, then try again": Windows can't replace a running exe, and a renamed copy beside it would run twice.
 - **SmartScreen:** an unsigned, locally created exe has no Mark of the Web, so SmartScreen doesn't warn. Defender may scan a freshly patched exe once.
 - **WebView2** is part of Windows 11 and recent Windows 10, so there is no bootstrapper. Nativy checks the version at start, as Pake's installer did.
 
@@ -285,7 +286,7 @@ Each phase ends in something that can be tried. Windows comes first because it i
 | # | Phase | Done when |
 | --- | --- | --- |
 | 0 | **Spike** on the `rewrite-plan` branch (**done for Windows, 2026-12-08: see [spike/RESULTS.md](spike/RESULTS.md)**): build Pake's `runtime-template` unmodified on Windows (with the five filter lists from Pake's repo), then make an app by copying the exe and writing `pake-runtime/`. | A twitch.tv app opens, with Ctrl+W working. Creation time and start-up time are measured against a pake-cli build. |
-| 1 | **Fork and identity:** `runtime/` crate, GPL licence, `nativy/app.json` with defaults and error dialogs, identity from config, Pake marks removed. Windows creation: exe icon and VERSIONINFO patch, shortcut with AUMID, uninstall entry. | Nativy creates, launches, renames, updates and removes a Windows app with no compiler installed. |
+| 1 | **Fork and identity** (**done, 2026-12-08**): `runtime/` crate, GPL licence, `nativy/app.json` with defaults and error dialogs, identity from config, Pake marks removed. Windows creation: exe icon and VERSIONINFO patch, shortcut with AUMID, uninstall entry. | Nativy creates, launches, renames, updates and removes a Windows app with no compiler installed. **Checked** with the release build, started with no Node or Rust on its PATH: a twitch.tv app was made in 0.3 to 1.2 s (once 10.5 s, most likely Defender scanning the new exe), opened with its own name and icon and working IPC on `www.`, refused an update while open, renamed cleanly, and was removed with its shortcut, uninstall entry and data. The uninstall entry's own command works too. |
 | 2 | **§13 fixes** (section 4.2) and custom CSS/JS at document start, with automated tests. | The §13.3 checks pass in CI on Windows. |
 | 3 | **macOS and Linux creation** (section 5), with signing through `macsign`. | Created apps pass the CI end-to-end tests on all three platforms. One manual check on a real Mac. |
 | 4 | **Content blocking** with Nativy's list cache, per-app groups and the allow list. | Blocking works on a test page in CI on all three platforms. The lists update without recreating apps. |
@@ -319,9 +320,25 @@ Each phase ends in something that can be tried. Windows comes first because it i
 
 ## 13. Decisions needed
 
-1. **Monorepo or a separate repo** for the runtime. Recommended: a `runtime/` folder in this repo.
-2. **Where apps are installed:** per user by default, as in section 5, or let the user pick a folder.
-3. **The runtime's name** in the About window and in process names: for example `Nativy Runtime`, with the binary named after each app.
-4. **Minimum versions:** macOS 14 (as Pake), Windows 10 21H2+ with WebView2, and WebKitGTK 4.1.
-5. **The export formats** wanted later: portable zip, dmg, or none.
-6. **Start the spike (phase 0)** now, on this branch.
+Work went on with the recommended answer for each question below. Each can still change; the **Taken** note says what was built.
+
+1. **Monorepo or a separate repo** for the runtime. Recommended: a `runtime/` folder in this repo. **Taken:** `runtime/`.
+2. **Where apps are installed:** per user by default, as in section 5, or let the user pick a folder. **Taken:** per user, `%LOCALAPPDATA%\Programs\Nativy Apps` on Windows; no folder choice yet.
+3. **The runtime's name** in the About window and in process names: for example `Nativy Runtime`, with the binary named after each app. **Taken:** the crate and binary are `nativy-runtime`; each app's exe, process and window carry the app's own name.
+4. **Minimum versions:** macOS 14 (as Pake), Windows 10 21H2+ with WebView2, and WebKitGTK 4.1. **Taken:** as proposed; nothing checks them yet.
+5. **The export formats** wanted later: portable zip, dmg, or none. **Open.** Until then a Windows app made from the runtime has no installer to share; **Build with pake-cli** still makes one.
+6. **Start the spike (phase 0)** now, on this branch. **Done.**
+
+Questions that came up while building phase 1 (same rule: the default was taken, to be confirmed):
+
+7. **How far the IPC grant reaches.** Taken: the configured host without `www.`, plus its subdomains, plus https for an http address. Not the whole registrable domain (`app.example.com` doesn't grant `example.com`), which would need the public-suffix list. Wider if sign-ins on a parent domain need it?
+8. **What still goes through pake-cli on Windows:** apps that open a local file, WebAssembly apps (they need COOP/COEP headers set at compile time) and debug builds. Taken: they fall back to pake-cli, and the log says why. Local-file apps move to the runtime with `site/` (section 5) in phase 5.
+9. **Icons in SVG, WebP, JPEG or ICNS** aren't converted for the exe yet, so those apps keep the runtime's icon. Taken: leave them for phase 5, since Nativy's site icons and monograms are PNG.
+10. **Removing an app keeps its data** (sign-ins, settings), both from Nativy's Delete (unless **Reset app data** is ticked) and from Windows' Settings > Apps. Taken: keep it, as a browser keeps a profile.
+11. **Three `invoke.rs` tests** carried over from Pake fail on this PC (local-server redirect and cookie tests). Unmodified Pake fails them here too, so it's the machine, not the fork. Taken: leave them; CI shows whether they pass on a clean runner.
+12. **The macOS runtime build** (universal binary) is left for phase 3, with macOS creation.
+
+Noticed in phase 1, to fix later:
+
+- `npm run app:build` recompiles the runtime every time (a few minutes), even when nothing in `runtime/` changed. Probably an environment variable that `tauri build` passes to `beforeBuildCommand` and the runtime's build script watches.
+- Settings still says "Building needs Node.js, Rust and your platform's native tools" on Windows. The environment section belongs to the pake-cli path now; phase 5 reworks it with the rest of the build UI.

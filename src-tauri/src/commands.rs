@@ -167,6 +167,8 @@ pub fn delete_app(
         appdata::reset(&handle, &app).map_err(|m| AppError::new("IO", m))?;
     }
     if remove_outputs {
+        let places = builder::runtime_places(&handle)?;
+        crate::runtimeapp::remove(&app, &places).map_err(|m| AppError::new("IO", m))?;
         let settings = state.lib().settings.clone();
         let root = builder::app_output_root(&settings, &state.paths.default_output_dir, &app);
         let mut roots = vec![root];
@@ -202,7 +204,11 @@ pub async fn build_app(handle: AppHandle, id: String, monogram: Option<String>) 
     }
     // Problems show now, not when the app's turn comes.
     builder::validate_for_build(&state, &app, OS)?;
-    pake::resolve_cli(&state.lib().settings.clone())?;
+    let settings = state.lib().settings.clone();
+    // Apps made from the runtime need no pake-cli, Node or Rust.
+    if builder::runtime_for(&handle, &app, &settings, OS).is_err() {
+        pake::resolve_cli(&settings)?;
+    }
     let monogram_file = pake::monogram_path(&state.paths, &id);
     match monogram.as_deref().and_then(util::base64_decode) {
         Some(png) if png.starts_with(b"\x89PNG") => {

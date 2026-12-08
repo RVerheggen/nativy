@@ -27,6 +27,26 @@ tauri-plugin-updater = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tauri-plugin-process = "2"
+# App icons for apps made from the runtime (already in the lock via Tauri).
+ico = "0.6"
+# Any PNG a site serves (palette, grey, 16-bit), as RGBA. Already in the lock.
+png = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+# Branding a copy of the runtime: resources, shortcut, uninstall entry.
+# Same version Tauri already pulls in.
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_System_Registry",
+  "Win32_Security",
+] }
 
 [profile.release]
 codegen-units = 1

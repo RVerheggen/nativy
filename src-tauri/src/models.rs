@@ -304,6 +304,8 @@ pub struct Settings {
     pub use_cn_mirror: bool,
     /// Give apps without an image the site's own icon, fetched from the site.
     pub site_icons: bool,
+    /// Build every app with pake-cli, as before Nativy had its own runtime.
+    pub build_with_pake_cli: bool,
 }
 
 impl Default for Settings {
@@ -316,6 +318,7 @@ impl Default for Settings {
             notify_on_complete: true,
             use_cn_mirror: false,
             site_icons: true,
+            build_with_pake_cli: false,
         }
     }
 }

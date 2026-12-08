@@ -3,10 +3,11 @@
 
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    AppEntry, AppInput, AppStatus, BuildFailure, BuildFinishedEvent, BuildLogEvent, BuildQueueEvent, BuildRecord,
+    AppEntry, AppInput, AppStatus, Artifact, BuildFailure, BuildFinishedEvent, BuildLogEvent, BuildQueueEvent, BuildRecord,
     BuildStartedEvent, IconOrigin, Settings, SourceKind,
 };
 use crate::pake;
+use crate::runtimeapp;
 use crate::siteicon;
 use crate::store;
 use crate::state::{ActiveBuild, AppState};
@@ -74,7 +75,8 @@ pub fn validate_for_build(state: &AppState, app: &AppEntry, os: &str) -> AppResu
 
 /// `address`, when given, is the address the app is built to open instead
 /// of the one saved (see `siteicon::landing_address`).
-pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>) -> AppResult<AppEntry> {
+/// `notes` are lines of Nativy's own for the log, shown once it starts.
+pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>, notes: &[String]) -> AppResult<AppEntry> {
     let state = handle.state::<AppState>();
     let os = std::env::consts::OS;
     if state.active().is_some() {
@@ -83,6 +85,11 @@ pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>) -> AppResu
     let app = state.app(app_id)?;
     let settings = state.lib().settings.clone();
     validate_for_build(&state, &app, os)?;
+    let fallback = match runtime_for(handle, &app, &settings, os) {
+        Ok(runtime) => return make_from_runtime(handle, &app, address, &runtime, notes),
+        // Elsewhere every app is built with pake-cli; no need to say so.
+        Err(reason) => (os == "windows").then_some(reason),
+    };
     let cli = pake::resolve_cli(&settings)?;
 
     let started_at = util::now_ms();
@@ -105,6 +112,10 @@ pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>) -> AppResu
             state.paths.cargo_target_dir.display()
         ),
     );
+
+    if let Some(reason) = fallback {
+        append_log(&log_path, &format!("[nativy] Building with pake-cli: {reason}."));
+    }
 
     let signing = if os == "macos" { signing_identity(&state.paths.data_dir, &log_path) } else { None };
 
@@ -140,6 +151,9 @@ pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>) -> AppResu
     })?;
 
     let _ = handle.emit(EVENT_STARTED, BuildStartedEvent { app: updated.clone(), started_at });
+    for note in notes {
+        log_note(handle, &app.id, note);
+    }
 
     let stderr = child.stderr.take();
     let stdout = child.stdout.take();
@@ -287,23 +301,145 @@ fn finish(
     // build end before the next one starts.
     pump(handle);
     let Ok(app) = result else { return };
+    if !cancelled {
+        notify_done(handle, &app, outcome.ok, outcome.error.map(|e| e.message));
+    }
+}
 
-    let notify = state.lib().settings.notify_on_complete;
+/// Tell the user a build ended, when Nativy is in the background.
+fn notify_done(handle: &AppHandle, app: &AppEntry, ok: bool, error: Option<String>) {
+    let notify = handle.state::<AppState>().lib().settings.notify_on_complete;
     let focused = handle
         .get_webview_window("main")
         .and_then(|w| w.is_focused().ok())
         .unwrap_or(false);
-    if notify && !focused && !cancelled {
-        let (title, body) = if outcome.ok {
+    if notify && !focused {
+        let (title, body) = if ok {
             (format!("{} is ready", app.name), "The build finished. Open Nativy to launch it.".to_string())
         } else {
             (
                 format!("{} failed to build", app.name),
-                outcome.error.map(|e| e.message).unwrap_or_else(|| "See the build log in Nativy.".into()),
+                error.unwrap_or_else(|| "See the build log in Nativy.".into()),
             )
         };
         let _ = handle.notification().builder().title(title).body(body).show();
     }
+}
+
+/// The runtime to make `app` from, or why it is built with pake-cli.
+pub fn runtime_for(handle: &AppHandle, app: &AppEntry, settings: &Settings, os: &str) -> Result<PathBuf, &'static str> {
+    if let Some(reason) = runtimeapp::pake_cli_reason(app, settings, os) {
+        return Err(reason);
+    }
+    runtimeapp::runtime_binary(handle.path().resource_dir().ok().as_deref())
+        .ok_or("Nativy's runtime is not bundled with this build")
+}
+
+/// Where apps made from the runtime are installed, for this user.
+pub fn runtime_places(handle: &AppHandle) -> AppResult<runtimeapp::Places> {
+    let resolver = handle.path();
+    let local = resolver.local_data_dir().map_err(|e| AppError::new("IO", e.to_string()))?;
+    let roaming = resolver.data_dir().map_err(|e| AppError::new("IO", e.to_string()))?;
+    Ok(runtimeapp::Places::new(&local, &roaming))
+}
+
+/// Make the app from Nativy's runtime (see `runtimeapp`): no compiler, so it
+/// takes a moment and runs here, with the same events as a build.
+fn make_from_runtime(
+    handle: &AppHandle,
+    app: &AppEntry,
+    address: Option<&str>,
+    runtime: &Path,
+    notes: &[String],
+) -> AppResult<AppEntry> {
+    let state = handle.state::<AppState>();
+    if state.active().is_some() {
+        return Err(AppError::busy());
+    }
+    let places = runtime_places(handle)?;
+    let started_at = util::now_ms();
+    let log_path = state.paths.log_file(&app.id);
+    let command = format!("Made from Nativy's runtime ({})", runtime.display());
+    let _ = std::fs::write(
+        &log_path,
+        format!(
+            "Nativy log for {}\nStarted: {started_at} (unix ms)\n{command}\nInstall folder: {}\n\n",
+            app.name,
+            places.app_dir(app).display()
+        ),
+    );
+    let previous_status = app.status;
+    let updated = state.update_app(&app.id, |a| {
+        a.status = AppStatus::Building;
+        a.last_build = Some(BuildRecord {
+            started_at,
+            finished_at: None,
+            ok: false,
+            cancelled: false,
+            exit_code: None,
+            warnings: vec![],
+            error: None,
+            command: command.clone(),
+        });
+    })?;
+    let _ = handle.emit(EVENT_STARTED, BuildStartedEvent { app: updated, started_at });
+    for note in notes {
+        log_note(handle, &app.id, note);
+    }
+
+    let target = match address {
+        Some(address) => AppEntry { url: address.to_string(), ..app.clone() },
+        None => app.clone(),
+    };
+    let icon = PathBuf::from(pake::icon_for(&state.paths, app));
+    let log = |line: String| {
+        append_log(&log_path, &line);
+        let _ = handle.emit(EVENT_LOG, BuildLogEvent { app_id: app.id.clone(), line });
+    };
+    let made = runtimeapp::create(&target, runtime, Some(&icon), &places, log);
+    let failure = made.as_ref().err().map(|message| {
+        let running = message.contains("is open");
+        BuildFailure {
+            code: if running { "APP_RUNNING" } else { "RUNTIME_APP_FAILED" }.into(),
+            message: message.clone(),
+            hint: (!running).then(|| "Turn on \"Build with pake-cli\" in Settings to build it the old way.".into()),
+        }
+    });
+    let elapsed = util::now_ms().saturating_sub(started_at);
+    match &made {
+        Ok(artifact) => {
+            append_log(&log_path, &format!("[nativy] Output: {} (binary, {} bytes)", artifact.path, artifact.size_bytes));
+            append_log(&log_path, &format!("[nativy] Made in {elapsed} ms."));
+        }
+        Err(message) => append_log(&log_path, &format!("[nativy] Could not make the app: {message}")),
+    }
+
+    let ok = made.is_ok();
+    let artifacts: Vec<Artifact> = made.into_iter().collect();
+    let result = state.update_app(&app.id, |a| {
+        if let Some(r) = a.last_build.as_mut() {
+            r.finished_at = Some(util::now_ms());
+            r.ok = ok;
+            r.exit_code = Some(if ok { 0 } else { 1 });
+            r.error = failure.clone();
+        }
+        if ok {
+            a.status = AppStatus::Ready;
+            a.output_dir = Some(places.app_dir(a).to_string_lossy().into_owned());
+            a.artifacts = artifacts.clone();
+        } else if previous_status == AppStatus::Ready && failure.as_ref().is_some_and(|f| f.code == "APP_RUNNING") {
+            // The installed app is untouched and still works.
+            a.status = previous_status;
+        } else {
+            a.status = AppStatus::Failed;
+        }
+    })?;
+    if ok {
+        crate::appdata::sync_saved_state(handle, &result);
+    }
+    let _ = handle.emit(EVENT_FINISHED, BuildFinishedEvent { app: result.clone(), ok, cancelled: false });
+    notify_done(handle, &result, ok, failure.map(|f| f.message));
+    Ok(result)
 }
 
 /// Cancel `app_id`'s build: take it out of the queue, or stop it if it
@@ -470,13 +606,11 @@ async fn begin(handle: &AppHandle, app_id: &str) -> AppResult<()> {
     if !dequeue(handle, app_id) {
         return Err(AppError::new("DEQUEUED", "Taken out of the queue."));
     }
-    start(handle, app_id, address.as_deref())?;
-    if let Some(note) = note {
-        log_note(handle, app_id, &note);
-    }
+    let mut notes: Vec<String> = note.into_iter().collect();
     if let Some(address) = &address {
-        log_note(handle, app_id, &format!("[nativy] Address: {} goes to {address}, so the app opens there.", app.url));
+        notes.push(format!("[nativy] Address: {} goes to {address}, so the app opens there.", app.url));
     }
+    start(handle, app_id, address.as_deref(), &notes)?;
     Ok(())
 }
 

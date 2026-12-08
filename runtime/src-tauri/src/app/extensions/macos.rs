@@ -42,6 +42,8 @@ struct Host {
     store: Retained<WKWebsiteDataStore>,
     // The controller holds its delegate weakly.
     _delegate: Retained<HostDelegate>,
+    // Each extension popup webview holds its UI delegate weakly.
+    page_ui_delegate: Retained<ExtensionPageUIDelegate>,
     pending: usize,
     opened: bool,
     callbacks: Vec<Callback>,
@@ -343,6 +345,37 @@ impl HostDelegate {
     }
 }
 
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements and ExtensionPageUIDelegate has no Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "PakeExtensionPageUIDelegate"]
+    struct ExtensionPageUIDelegate;
+
+    unsafe impl NSObjectProtocol for ExtensionPageUIDelegate {}
+
+    impl ExtensionPageUIDelegate {
+        // Extension popups (e.g. a Done button) call `window.close()`; without a
+        // UIDelegate implementing `webViewDidClose:`, WebKit ignores it.
+        #[unsafe(method(webViewDidClose:))]
+        fn did_close(&self, webview: &AnyObject) {
+            unsafe {
+                let window: *mut AnyObject = msg_send![webview, window];
+                if !window.is_null() {
+                    let _: () = msg_send![window, close];
+                }
+            }
+        }
+    }
+);
+
+impl ExtensionPageUIDelegate {
+    fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(());
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
 /// A webview configuration that carries the extension controller, or `None`
 /// where WebKit has none (before macOS 15.4) or nothing is installed.
 ///
@@ -400,6 +433,7 @@ fn start(mtm: MainThreadMarker, directory: &Path, incognito: bool) -> Option<Hos
     };
     let window = HostWindow::new(mtm);
     let delegate = HostDelegate::new(mtm, window.clone());
+    let page_ui_delegate = ExtensionPageUIDelegate::new(mtm);
     unsafe { controller.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
 
     for folder in &folders {
@@ -428,6 +462,7 @@ fn start(mtm: MainThreadMarker, directory: &Path, incognito: bool) -> Option<Hos
         window,
         store,
         _delegate: delegate,
+        page_ui_delegate,
         pending: folders.len(),
         opened: false,
         callbacks: Vec::new(),
@@ -467,7 +502,8 @@ fn loaded(name: &str, extension: Option<Retained<WKWebExtension>>, reason: &str)
 }
 
 /// Opens Pake's page of every loaded extension that has one, out of sight,
-/// and asks each one every `settings::INTERVAL` whether there is news.
+/// and asks each one whether there is news on `settings::next_poll_delay`
+/// (every `settings::INTERVAL` while busy, backing off to `IDLE_INTERVAL`).
 fn start_settings() {
     let Some(mtm) = MainThreadMarker::new() else {
         return;
@@ -493,8 +529,7 @@ fn start_settings() {
         return;
     }
     std::thread::spawn(|| {
-        while settings::polling() {
-            std::thread::sleep(settings::INTERVAL);
+        while settings::wait_next_poll() {
             dispatch::Queue::main().exec_async(poll_settings);
         }
     });
@@ -550,11 +585,25 @@ fn settings_webview_of(name: &str) -> Option<Retained<AnyObject>> {
 }
 
 fn poll_settings() {
-    let names: Vec<String> = HOST.with_borrow(|host| {
-        host.as_ref()
-            .map(|host| host.settings.keys().cloned().collect())
-            .unwrap_or_default()
+    let (names, active): (Vec<String>, bool) = HOST.with_borrow(|host| {
+        let Some(host) = host.as_ref() else {
+            return (Vec::new(), false);
+        };
+        let applying = host
+            .settings
+            .values()
+            .any(|(_, page)| page.mode != Mode::Watch);
+        let any_window_open = host.pages.values().any(|window| unsafe {
+            let visible: bool = msg_send![&**window, isVisible];
+            let minimized: bool = msg_send![&**window, isMiniaturized];
+            visible || minimized
+        });
+        (
+            host.settings.keys().cloned().collect(),
+            applying || any_window_open,
+        )
     });
+    settings::set_active(active);
     for name in names {
         let Some(webview) = settings_webview_of(&name) else {
             continue;
@@ -570,6 +619,9 @@ fn settings_answered(name: &str, answer: &str) {
         let (_, page) = host.as_mut()?.settings.get_mut(name)?;
         Some(page.next(answer))
     });
+    if !matches!(action, None | Some(Action::Nothing)) {
+        settings::note_activity();
+    }
     let Some(webview) = settings_webview_of(name) else {
         return;
     };
@@ -728,6 +780,7 @@ pub fn supported() -> bool {
 /// Shows the settings page of the extension in folder `id` in a window of its
 /// own: the popup a browser would hang from its toolbar, or its options page.
 pub fn open_page(id: &str) {
+    settings::wake_poller();
     let page = HOST.with_borrow(|host| {
         host.as_ref()?
             .listed
@@ -786,6 +839,7 @@ fn show_page(id: &str, page: Option<&str>) {
             let webview: Allocated<AnyObject> = msg_send![class!(WKWebView), alloc];
             let webview: Retained<AnyObject> =
                 msg_send![webview, initWithFrame: frame, configuration: &*configuration];
+            let _: () = msg_send![&*webview, setUIDelegate: &*host.page_ui_delegate];
             // Titled, closable, miniaturizable, resizable; buffered backing.
             let window: Allocated<AnyObject> = msg_send![class!(NSWindow), alloc];
             let window: Retained<AnyObject> = msg_send![

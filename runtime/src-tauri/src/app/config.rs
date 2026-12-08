@@ -51,6 +51,11 @@ pub struct WindowConfig {
     /// Set by the runtime builder, not a CLI flag.
     #[serde(default)]
     pub hide_dock_icon: bool,
+    /// Runtime-configured compact popover window anchored to the macOS menu bar
+    /// icon or Windows tray icon, auto-hiding on blur unless pinned via Always
+    /// on Top.
+    #[serde(default)]
+    pub popover: bool,
     /// The per-site tweaks `style.js` puts on a few sites, such as X's
     /// centred column. Set by the runtime builder, not a CLI flag: an app
     /// whose extension restyles its site turns them off so the two do not
@@ -164,6 +169,10 @@ pub struct PakeConfig {
     /// browser extension. macOS 15.4 and later and Windows load what is in it.
     #[serde(skip)]
     pub runtime_extensions: Option<std::path::PathBuf>,
+    /// The `site` folder of a runtime override whose window is `local`: the
+    /// app serves its pages from there instead of the template's own assets.
+    #[serde(skip)]
+    pub runtime_site: Option<std::path::PathBuf>,
     /// Set when a runtime override supplied the app identity, so per-app
     /// directories follow the identifier rather than the product name.
     #[serde(skip)]
@@ -171,14 +180,19 @@ pub struct PakeConfig {
 }
 
 impl PakeConfig {
+    pub fn is_popover(&self) -> bool {
+        cfg!(any(target_os = "macos", target_os = "windows"))
+            && self.windows.first().is_some_and(|w| w.popover)
+    }
+
     pub fn show_system_tray(&self) -> bool {
-        self.system_tray.copied()
+        self.system_tray.copied() || self.is_popover()
     }
 
     /// The Dock icon goes only when the menu bar icon is there to open the app.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    /// A popover never has one: it lives under its menu bar icon.
     pub fn hides_dock_icon(&self) -> bool {
-        self.windows[0].hide_dock_icon && self.show_system_tray()
+        (self.windows[0].hide_dock_icon || self.is_popover()) && self.show_system_tray()
     }
 
     pub fn remote_capability(
@@ -205,10 +219,18 @@ impl PakeConfig {
                 .port()
                 .map(|port| format!(":{port}"))
                 .unwrap_or_default();
-            let origin = format!("{}://{}{}/*", url.scheme(), host.replace(':', "\\:"), port);
-            origin.parse::<RemoteUrlPattern>()?;
-            if !origins.contains(&origin) {
-                origins.push(origin);
+            let push_origin =
+                |origins: &mut Vec<String>, h: &str| -> Result<(), Box<dyn std::error::Error>> {
+                    let origin = format!("{}://{}{}/*", url.scheme(), h.replace(':', "\\:"), port);
+                    origin.parse::<RemoteUrlPattern>()?;
+                    if !origins.contains(&origin) {
+                        origins.push(origin);
+                    }
+                    Ok(())
+                };
+            push_origin(&mut origins, host)?;
+            if let Some(alias) = apex_www_alias(host) {
+                push_origin(&mut origins, &alias)?;
             }
         }
         if origins.is_empty() {
@@ -224,6 +246,35 @@ impl PakeConfig {
         capability.remote = Some(CapabilityRemote { urls: origins });
         Ok(Some(RemoteCapability(capability)))
     }
+}
+
+/// Returns the `www.<apex>` or `<apex>` companion host ONLY when `host` is an
+/// ICANN-registrable apex domain (e.g. `facebook.com` <-> `www.facebook.com`,
+/// `bbc.co.uk` <-> `www.bbc.co.uk`). Private multi-tenant suffixes (`github.io`),
+/// arbitrary subdomains (`sub.example.com`), loopback/localhost, and IP literals
+/// return `None` so remote IPC never widens across untrusted tenants.
+fn apex_www_alias(host: &str) -> Option<String> {
+    if host.is_empty()
+        || host.starts_with('[')
+        || host.ends_with('.')
+        || host.parse::<std::net::IpAddr>().is_ok()
+    {
+        return None;
+    }
+    let is_icann_apex = |candidate: &str| -> bool {
+        psl::domain(candidate.as_bytes()).is_some_and(|domain| {
+            domain.as_bytes() == candidate.as_bytes()
+                && domain.suffix().typ() == Some(psl::Type::Icann)
+        })
+    };
+    if let Some(apex) = host.strip_prefix("www.") {
+        if is_icann_apex(apex) {
+            return Some(apex.to_owned());
+        }
+    } else if is_icann_apex(host) {
+        return Some(format!("www.{host}"));
+    }
+    None
 }
 
 pub struct RemoteCapability(Capability);
@@ -331,6 +382,33 @@ mod tests {
     }
 
     #[test]
+    fn popover_is_opt_in_and_turns_on_the_tray_on_macos_and_windows() {
+        let mut config = config_for("https://example.com");
+        let mut window = serde_json::to_value(config.windows[0].clone()).unwrap();
+        window.as_object_mut().unwrap().remove("popover");
+        config.windows[0] = serde_json::from_value(window).unwrap();
+        assert!(!config.windows[0].popover);
+        assert!(!config.is_popover());
+
+        config.system_tray = FunctionON {
+            macos: false,
+            linux: false,
+            windows: false,
+        };
+        assert!(!config.show_system_tray());
+
+        config.windows[0].popover = true;
+        config.windows[0].hide_dock_icon = false;
+        let supported = cfg!(any(target_os = "macos", target_os = "windows"));
+        assert_eq!(config.is_popover(), supported);
+        assert_eq!(config.show_system_tray(), supported);
+        assert_eq!(config.hides_dock_icon(), supported);
+
+        config.windows.clear();
+        assert!(!config.is_popover());
+    }
+
+    #[test]
     fn site_styles_stay_on_unless_the_builder_turns_them_off() {
         let window = config_for("https://example.com").windows.remove(0);
         let mut window = serde_json::to_value(window).unwrap();
@@ -408,6 +486,7 @@ mod tests {
             "send_notification",
             "close_notification",
             "set_zoom",
+            "plugin:opener|open_url",
             "plugin:window|is_fullscreen",
         ] {
             for label in ["pake", "pake-1"] {
@@ -488,8 +567,74 @@ mod tests {
         local.url_type = "local".into();
         config.windows.push(local);
         let remote = config.remote_capability().unwrap().unwrap();
-        assert_eq!(remote.0.remote.unwrap().urls, vec!["https://example.com/*"]);
+        assert_eq!(
+            remote.0.remote.unwrap().urls,
+            vec!["https://example.com/*", "https://www.example.com/*"]
+        );
         assert!(!remote.0.local);
+    }
+
+    #[test]
+    fn remote_ipc_pairs_icann_apex_and_www_origins_only() {
+        let apex_acl = resolve(&config_for("https://facebook.com/me"));
+        assert!(allows(
+            &apex_acl,
+            "plugin:opener|open_url",
+            "pake",
+            Some("https://www.facebook.com/friends")
+        ));
+        assert!(allows(
+            &apex_acl,
+            "plugin:opener|open_url",
+            "pake",
+            Some("https://facebook.com/me")
+        ));
+        for denied in [
+            "https://sub.facebook.com/",
+            "http://www.facebook.com/",
+            "https://www.facebook.com:8443/",
+            "https://facebook.com.evil.com/",
+        ] {
+            assert!(!allows(
+                &apex_acl,
+                "plugin:opener|open_url",
+                "pake",
+                Some(denied)
+            ));
+        }
+
+        let www_acl = resolve(&config_for("https://www.bbc.co.uk/news"));
+        assert!(allows(
+            &www_acl,
+            "plugin:opener|open_url",
+            "pake",
+            Some("https://bbc.co.uk/")
+        ));
+        assert!(!allows(
+            &www_acl,
+            "plugin:opener|open_url",
+            "pake",
+            Some("https://sub.bbc.co.uk/")
+        ));
+
+        // Private multi-tenant suffixes (github.io) and non-apex subdomains must not widen.
+        let gh_pages = config_for("https://user.github.io/site")
+            .remote_capability()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            gh_pages.0.remote.unwrap().urls,
+            vec!["https://user.github.io/*"]
+        );
+
+        let sub = config_for("https://app.example.com/")
+            .remote_capability()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            sub.0.remote.unwrap().urls,
+            vec!["https://app.example.com/*"]
+        );
     }
 
     #[test]
@@ -577,5 +722,18 @@ mod tests {
             "pake",
             Some("https://example.com/")
         ));
+        for forbidden in [
+            "plugin:opener|open_path",
+            "plugin:opener|reveal_item_in_dir",
+        ] {
+            assert!(
+                !allows(&acl, forbidden, "pake", None),
+                "unexpected local permission for {forbidden}"
+            );
+            assert!(
+                !allows(&acl, forbidden, "pake", Some("https://example.com/")),
+                "unexpected remote permission for {forbidden}"
+            );
+        }
     }
 }

@@ -4,10 +4,11 @@
 //! `nativy/app.json`, which the runtime reads at launch. Seconds become
 //! milliseconds, and no Node, Rust or build tools are needed.
 //!
-//! Windows only for now. macOS and Linux, apps that open a local file, and
-//! apps with options only a compiled build has (WebAssembly headers, debug
-//! builds) still go through pake-cli; so does every app when the
-//! "Build with pake-cli" setting is on.
+//! Windows only for now. macOS and Linux, and apps with options only a
+//! compiled build has (WebAssembly headers, debug builds), still go through
+//! pake-cli; so does every app when the "Build with pake-cli" setting is on.
+//! An app that opens local files gets a copy of them in `nativy/site`, which
+//! the runtime serves (upstream's `local_site.rs`).
 
 use crate::models::{AppEntry, Artifact, Settings, SourceKind};
 use serde_json::{json, Map, Value};
@@ -47,8 +48,6 @@ pub fn pake_cli_reason(app: &AppEntry, settings: &Settings, os: &str) -> Option<
         Some("the setting to build with pake-cli is on")
     } else if os != "windows" {
         Some("apps are made from the runtime on Windows only so far")
-    } else if app.source != SourceKind::Web {
-        Some("apps that open a local file are still built with pake-cli")
     } else if app.options.wasm {
         Some("WebAssembly apps need headers only a compiled build sets")
     } else if app.options.debug {
@@ -84,13 +83,18 @@ impl Places {
 /// as an override of the runtime's defaults. Windows values only.
 pub fn app_json(app: &AppEntry, tray_icon: Option<&str>) -> Value {
     let o = &app.options;
-    let url = crate::validate::normalize_web_url(&app.url).unwrap_or_else(|_| app.url.trim().to_string());
+    let (url, url_type) = match app.source {
+        SourceKind::Web => {
+            (crate::validate::normalize_web_url(&app.url).unwrap_or_else(|_| app.url.trim().to_string()), "web")
+        }
+        SourceKind::Local => (local_entry(Path::new(app.url.trim())), "local"),
+    };
     let mut window = Map::new();
     let mut put = |key: &str, value: Value| {
         window.insert(key.to_string(), value);
     };
     put("url", json!(url));
-    put("url_type", json!("web"));
+    put("url_type", json!(url_type));
     put("width", json!(o.width));
     put("height", json!(o.height));
     // The runtime leaves an unset minimum unset (pake-cli builds need the
@@ -149,6 +153,84 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>) -> Value {
         "version": if version.is_empty() { Value::Null } else { json!(version) },
         "config": Value::Object(config),
     })
+}
+
+/// The page a local app opens, inside `nativy/site`: `index.html` for a
+/// folder, else the file's name.
+fn local_entry(source: &Path) -> String {
+    if source.is_dir() {
+        return "index.html".into();
+    }
+    source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// What a local app copies into `nativy/site`: a folder whole, a file with
+/// its folder when "Include the file's folder" is on, else the file alone.
+fn site_source(app: &AppEntry) -> (PathBuf, bool) {
+    let source = PathBuf::from(app.url.trim());
+    match source.parent() {
+        Some(parent) if source.is_file() && app.options.use_local_file => (parent.to_path_buf(), true),
+        _ => {
+            let is_dir = source.is_dir();
+            (source, is_dir)
+        }
+    }
+}
+
+/// Copy `from` (a file or a folder) to `to`, a folder. Links are skipped:
+/// the runtime would refuse to serve what they point to outside the site.
+/// Returns the number of files and their size.
+fn copy_tree(from: &Path, is_dir: bool, to: &Path) -> std::io::Result<(u64, u64)> {
+    std::fs::create_dir_all(to)?;
+    if !is_dir {
+        let name = from.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+        return Ok((1, std::fs::copy(from, to.join(name))?));
+    }
+    let (mut files, mut bytes) = (0, 0);
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            let (f, b) = copy_tree(&entry.path(), true, &target)?;
+            files += f;
+            bytes += b;
+        } else if kind.is_file() {
+            bytes += std::fs::copy(entry.path(), &target)?;
+            files += 1;
+        }
+    }
+    Ok((files, bytes))
+}
+
+/// Put a local app's files in `nativy/site`, or remove the folder from a
+/// web app. The copy is staged next to it, so a failure leaves the
+/// installed site as it was.
+fn write_site(app: &AppEntry, config_dir: &Path, log: &mut impl FnMut(String)) -> Result<(), String> {
+    let site = config_dir.join("site");
+    let remove = |path: &Path| match std::fs::remove_dir_all(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("cannot remove {}: {e}", path.display())),
+        _ => Ok(()),
+    };
+    if app.source != SourceKind::Local {
+        return remove(&site);
+    }
+    let (from, is_dir) = site_source(app);
+    // A folder that holds the app's own folder would copy itself forever.
+    if is_dir && config_dir.starts_with(&from) {
+        return Err(format!("{} holds the app itself. Choose a folder with only the app's pages.", from.display()));
+    }
+    let staged = config_dir.join("site.new");
+    remove(&staged)?;
+    let (files, bytes) = copy_tree(&from, is_dir, &staged).map_err(|e| {
+        let _ = std::fs::remove_dir_all(&staged);
+        format!("cannot copy {}: {e}", from.display())
+    })?;
+    remove(&site)?;
+    std::fs::rename(&staged, &site).map_err(|e| format!("cannot install {}: {e}", site.display()))?;
+    let size = bytes as f64 / 1_048_576.0;
+    log(format!("[nativy] Pages: {files} file(s), {size:.1} MB, from {}", from.display()));
+    Ok(())
 }
 
 /// pake-cli's `safeDomainsToRegex`: the listed domains and their
@@ -349,6 +431,7 @@ pub fn create(
         }
         None => None,
     };
+    write_site(app, &config_dir, &mut log)?;
     let settings = serde_json::to_string_pretty(&app_json(app, tray)).map_err(|e| e.to_string())?;
     crate::util::atomic_write(&config_dir.join("app.json"), settings.as_bytes()).map_err(|e| e.to_string())?;
     let code = page_code(app)?;
@@ -584,7 +667,70 @@ mod tests {
         assert!(pake_cli_reason(&a, &settings, "windows").is_some());
         a.options.wasm = false;
         a.source = SourceKind::Local;
-        assert!(pake_cli_reason(&a, &settings, "windows").is_some());
+        assert_eq!(pake_cli_reason(&a, &settings, "windows"), None);
+    }
+
+    fn local_app(dir: &Path) -> AppEntry {
+        let mut a = app();
+        a.source = SourceKind::Local;
+        a.url = dir.to_string_lossy().into_owned();
+        a
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("nativy-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn local_apps_open_their_entry_page_from_the_site_folder() {
+        let dir = temp("local-entry");
+        std::fs::write(dir.join("index.html"), "<p>hi</p>").unwrap();
+        std::fs::write(dir.join("chart #1.html"), "<p>chart</p>").unwrap();
+        let folder = app_json(&local_app(&dir), None);
+        assert_eq!(window(&folder)["url"], "index.html");
+        assert_eq!(window(&folder)["url_type"], "local");
+        let file = app_json(&local_app(&dir.join("chart #1.html")), None);
+        assert_eq!(window(&file)["url"], "chart #1.html");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_site_folder_holds_what_the_source_names() {
+        let source = temp("local-source");
+        std::fs::create_dir_all(source.join("img")).unwrap();
+        std::fs::write(source.join("page.html"), "<img src=img/a.png>").unwrap();
+        std::fs::write(source.join("img/a.png"), "png").unwrap();
+        let config = temp("local-config");
+        let site = config.join("site");
+        let mut lines = Vec::new();
+        let mut log = |line: String| lines.push(line);
+
+        // A file alone, then with its folder, then a folder.
+        let mut a = local_app(&source.join("page.html"));
+        write_site(&a, &config, &mut log).unwrap();
+        assert!(site.join("page.html").is_file() && !site.join("img").exists());
+        a.options.use_local_file = true;
+        write_site(&a, &config, &mut log).unwrap();
+        assert!(site.join("img/a.png").is_file());
+        std::fs::write(source.join("index.html"), "<p>index</p>").unwrap();
+        std::fs::remove_file(source.join("page.html")).unwrap();
+        write_site(&local_app(&source), &config, &mut log).unwrap();
+        assert!(site.join("index.html").is_file() && !site.join("page.html").exists(), "an update replaces the site");
+        assert!(!config.join("site.new").exists());
+
+        // A web app has no site folder.
+        write_site(&app(), &config, &mut log).unwrap();
+        assert!(!site.exists());
+
+        // A folder that holds the app itself is refused.
+        assert!(write_site(&local_app(&config), &config.join("nativy"), &mut log).is_err());
+        assert!(lines.iter().all(|l| l.starts_with("[nativy] Pages: ")), "{lines:?}");
+        for dir in [source, config] {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     /// Makes a real app from a built runtime, in a temporary folder. Run with
@@ -634,6 +780,7 @@ mod tests {
     /// The app `scripts/e2e-runtime.mjs` checks (FEATURE_AUDIT 13.3), made
     /// as Nativy makes it. Needs `NATIVY_RUNTIME`, `NATIVY_E2E_URL` and
     /// `NATIVY_E2E_DIR`; writes `app.json` there with the exe and identifier.
+    /// With `NATIVY_E2E_LOCAL` set to a folder, the app opens that folder.
     #[test]
     #[ignore = "part of scripts/e2e-runtime.mjs"]
     fn e2e_runtime_app() {
@@ -644,12 +791,18 @@ mod tests {
         let mut a = app();
         a.name = "Nativy E2E".into();
         a.identifier = format!("app.nativy.e2e.p{}", std::process::id());
-        a.url = var("NATIVY_E2E_URL");
+        a.url = std::env::var("NATIVY_E2E_URL").unwrap_or_default();
         a.options.width = 900;
         a.options.height = 640;
-        let page = a.url.split("/start").next().unwrap().replace("://", "://www.");
-        a.custom_css = format!("@import url(\"{page}/extra.css\");
-:root {{ --nativy-probe: 1; }}");
+        if let Ok(local) = std::env::var("NATIVY_E2E_LOCAL") {
+            // An app that opens a local folder.
+            a.source = SourceKind::Local;
+            a.url = local;
+            a.custom_css = ":root { --nativy-probe: 1; }".into();
+        } else {
+            let page = a.url.split("/start").next().unwrap().replace("://", "://www.");
+            a.custom_css = format!("@import url(\"{page}/extra.css\");\n:root {{ --nativy-probe: 1; }}");
+        }
         let made = create(&a, &runtime, None, &places, |line| println!("{line}")).unwrap();
         let out = json!({ "exe": made.path, "identifier": a.identifier, "url": a.url });
         std::fs::write(root.join("app.json"), out.to_string()).unwrap();

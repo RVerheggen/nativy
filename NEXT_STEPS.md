@@ -27,7 +27,7 @@ Built, passing unit tests, clippy and `scripts/e2e-runtime.mjs` locally:
 ## Next, in order
 - **Done 2026-12-08/09:** Pake V3.22.0 merged (see `runtime/UPSTREAM.md`), with the IPC grant stopping at a public suffix. `scripts/e2e-runtime.mjs` passes locally (9 checks), custom CSS `@import` fixed (now `<link>` elements), the Windows CI step added to `ci.yml`. Phase 2's deferred items are in `REWRITE_PLAN.md` §13 (14).
 1. **Push `rewrite-plan` (ask the owner first) and run CI on it:** `gh workflow run ci.yml --ref rewrite-plan`. Phase 2 is done when the new "Runtime end-to-end check" step passes there. Watch for: whether the runner can show a WebView2 window, and the `invoke.rs` tests that fail on this PC.
-2. **Local-file apps through the runtime:** the runtime serves `nativy/site` since the merge (upstream's `local_site.rs`). Nativy still sends Local apps to pake-cli (`runtimeapp::pake_cli_reason`); make it copy the files into `nativy/site` instead (decision 8).
+2. ~~Local-file apps through the runtime~~ **Done 2026-12-09:** Nativy copies the pages into `nativy/site` (`runtimeapp::write_site`), and the e2e script checks a local-folder app (13 checks pass locally). WebAssembly local apps still use pake-cli: the runtime would need COOP/COEP headers on its local pages.
 3. **Phase 3:** macOS and Linux creation (REWRITE_PLAN.md section 5).
 
 The e2e script opens an app window, which takes focus: **ask the owner before running it locally.**

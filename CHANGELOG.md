@@ -5,7 +5,7 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 ## Unreleased
 
 ### Changed
-- On Windows, Nativy makes web apps from its own runtime instead of compiling each one: an app is ready in about a second, and Node.js, Rust and the Visual Studio build tools are no longer needed. Each app is installed for you alone under `%LOCALAPPDATA%\Programs\Nativy Apps`, with its own name, icon and version, a Start menu shortcut and an entry in Settings > Apps. Apps that open a local file, WebAssembly apps and debug builds are still built with pake-cli, and so is every app when **Build with pake-cli (legacy)** is on in Settings.
+- On Windows, Nativy makes web apps from its own runtime instead of compiling each one: an app is ready in about a second, and Node.js, Rust and the Visual Studio build tools are no longer needed. Each app is installed for you alone under `%LOCALAPPDATA%\Programs\Nativy Apps`, with its own name, icon and version, a Start menu shortcut and an entry in Settings > Apps. Apps that open a local HTML file or folder are made this way too, with a copy of the pages in the app's folder; update the app to pick up changed pages. WebAssembly apps and debug builds are still built with pake-cli, and so is every app when **Build with pake-cli (legacy)** is on in Settings.
 - Apps made from the runtime are GPL-3.0, like the runtime, which is a modified version of Pake. That changes nothing for apps you use yourself; it matters only if you share an app and want to keep its code closed.
 - Ctrl+W, zoom, downloads and notifications work on every page of the app's site, `www.` and sign-in subdomains included, not only on its exact address.
 - In apps made from the runtime on Windows:

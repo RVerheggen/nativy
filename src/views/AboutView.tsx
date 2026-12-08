@@ -50,7 +50,7 @@ export function AboutView() {
                   app and want to keep its code closed. The runtime's source is in Nativy's repository.
                 </p>
                 <p>
-                  Apps that open a local file, and every app when <strong>Build with pake-cli</strong> is on, are built with the unmodified{" "}
+                  WebAssembly apps, debug builds, and every app when <strong>Build with pake-cli</strong> is on, are built with the unmodified{" "}
                   <strong>pake-cli</strong> {snapshot.pakeVersion} instead. Its output exception lets you choose the licence of those apps. Nativy
                   is not affiliated with or endorsed by the Pake project.
                 </p>

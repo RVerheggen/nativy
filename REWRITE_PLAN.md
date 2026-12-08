@@ -284,7 +284,7 @@ Each phase ends in something that can be tried. Windows comes first because it i
 
 | # | Phase | Done when |
 | --- | --- | --- |
-| 0 | **Spike** on the `rewrite-plan` branch: build Pake's `runtime-template` unmodified on Windows (with the five filter lists from Pake's repo), then make an app by copying the exe and writing `pake-runtime/`. | A twitch.tv app opens, with Ctrl+W working. Creation time and start-up time are measured against a pake-cli build. |
+| 0 | **Spike** on the `rewrite-plan` branch (**done for Windows, 2026-12-08: see [spike/RESULTS.md](spike/RESULTS.md)**): build Pake's `runtime-template` unmodified on Windows (with the five filter lists from Pake's repo), then make an app by copying the exe and writing `pake-runtime/`. | A twitch.tv app opens, with Ctrl+W working. Creation time and start-up time are measured against a pake-cli build. |
 | 1 | **Fork and identity:** `runtime/` crate, GPL licence, `nativy/app.json` with defaults and error dialogs, identity from config, Pake marks removed. Windows creation: exe icon and VERSIONINFO patch, shortcut with AUMID, uninstall entry. | Nativy creates, launches, renames, updates and removes a Windows app with no compiler installed. |
 | 2 | **§13 fixes** (section 4.2) and custom CSS/JS at document start, with automated tests. | The §13.3 checks pass in CI on Windows. |
 | 3 | **macOS and Linux creation** (section 5), with signing through `macsign`. | Created apps pass the CI end-to-end tests on all three platforms. One manual check on a real Mac. |

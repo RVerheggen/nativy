@@ -461,3 +461,15 @@ A built-in runtime can avoid all three by design: store the settings the state w
 ### 13.3 Verified working on Windows (2026-12-07)
 
 The real Ctrl+W, Ctrl+Q and Ctrl+L (keyboard input, not only DevTools) on `www.twitch.tv` after the redirect fix. Title, always on top (`WS_EX_TOPMOST`), start size, minimum size (`WM_GETMINMAXINFO`), frameless, dark mode (`prefers-color-scheme`), user agent, custom CSS and JS, initial zoom, zoom remembered across restarts and reset by a changed setting, a safe domain staying in the app, find in page (Ctrl+F), hide on close (the process keeps running), the activation shortcut bringing a hidden window back, the app version, and the installer language (a `nl-NL` MSI). After a change to the runtime, run `e2e_settings_app` again and repeat these checks.
+
+### 13.4 In Nativy's own runtime (2026-12-09)
+
+Apps made from `runtime/` (Windows, REWRITE_PLAN.md phase 2) handle 13.1 and 13.2 by design; `scripts/e2e-runtime.mjs` checks them in a running app:
+
+- **Saved state:** `saved_state.rs` records the settings in `nativy-settings.json` and, at start, drops the last page, the main window's size and the `decorated` flag when their setting changed. A changed Zoom setting resets `htmlZoom` once; a zoom chosen since is kept. Nativy's `sync_saved_state` and `zoom_script` are skipped for these apps.
+- **IPC:** the site without `www.` and its subdomains, and https for an http address, never across a public suffix.
+- **Size:** logical pixels on every platform; an unset minimum stays unset.
+- **Custom CSS:** applied at document start as an adopted stylesheet, so a strict Content-Security-Policy doesn't block it. `@import` rules become `<link>` elements, which the site's policy may block.
+- **Activation shortcut:** a shortcut that fails is written to `nativy/last-warnings.txt`, and Nativy shows it on the app's page.
+- **Testing on this PC:** AdGuard rewrites Content-Security-Policy headers and `<meta>` policies, even on localhost, to allow inline styles, so a header policy proves nothing here. The e2e page also adds its policy from script.
+

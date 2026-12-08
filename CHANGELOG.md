@@ -8,6 +8,12 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 - On Windows, Nativy makes web apps from its own runtime instead of compiling each one: an app is ready in about a second, and Node.js, Rust and the Visual Studio build tools are no longer needed. Each app is installed for you alone under `%LOCALAPPDATA%\Programs\Nativy Apps`, with its own name, icon and version, a Start menu shortcut and an entry in Settings > Apps. Apps that open a local file, WebAssembly apps and debug builds are still built with pake-cli, and so is every app when **Build with pake-cli (legacy)** is on in Settings.
 - Apps made from the runtime are GPL-3.0, like the runtime, which is a modified version of Pake. That changes nothing for apps you use yourself; it matters only if you share an app and want to keep its code closed.
 - Ctrl+W, zoom, downloads and notifications work on every page of the app's site, `www.` and sign-in subdomains included, not only on its exact address.
+- In apps made from the runtime on Windows:
+  - Custom CSS applies before the page is drawn, even on sites with a strict security policy. `@import` rules load where the site allows them.
+  - A changed address, Width and Height, Zoom or Frameless window setting now wins over what the app remembered from before.
+  - Width and Height are the same size at any display scaling.
+  - A problem with the activation shortcut is shown on the app's page in Nativy.
+  - New option **Run custom JavaScript early**: custom JavaScript runs before the page's own scripts.
 
 ### Fixed
 - In apps made from the runtime on Windows, a site that switches to dark mode with a class on the page now goes back to light when Windows does. Sign-in popups stay on screen, and a download falls back to a direct connection when the proxy can't be used. These come from Pake V3.22.0.

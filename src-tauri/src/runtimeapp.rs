@@ -647,7 +647,9 @@ mod tests {
         a.url = var("NATIVY_E2E_URL");
         a.options.width = 900;
         a.options.height = 640;
-        a.custom_css = ":root { --nativy-probe: 1; }".into();
+        let page = a.url.split("/start").next().unwrap().replace("://", "://www.");
+        a.custom_css = format!("@import url(\"{page}/extra.css\");
+:root {{ --nativy-probe: 1; }}");
         let made = create(&a, &runtime, None, &places, |line| println!("{line}")).unwrap();
         let out = json!({ "exe": made.path, "identifier": a.identifier, "url": a.url });
         std::fs::write(root.join("app.json"), out.to_string()).unwrap();

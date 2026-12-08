@@ -287,7 +287,7 @@ Each phase ends in something that can be tried. Windows comes first because it i
 | --- | --- | --- |
 | 0 | **Spike** on the `rewrite-plan` branch (**done for Windows, 2026-12-08: see [spike/RESULTS.md](spike/RESULTS.md)**): build Pake's `runtime-template` unmodified on Windows (with the five filter lists from Pake's repo), then make an app by copying the exe and writing `pake-runtime/`. | A twitch.tv app opens, with Ctrl+W working. Creation time and start-up time are measured against a pake-cli build. |
 | 1 | **Fork and identity** (**done, 2026-12-08**): `runtime/` crate, GPL licence, `nativy/app.json` with defaults and error dialogs, identity from config, Pake marks removed. Windows creation: exe icon and VERSIONINFO patch, shortcut with AUMID, uninstall entry. | Nativy creates, launches, renames, updates and removes a Windows app with no compiler installed. **Checked** with the release build, started with no Node or Rust on its PATH: a twitch.tv app was made in 0.3 to 1.2 s (once 10.5 s, most likely Defender scanning the new exe), opened with its own name and icon and working IPC on `www.`, refused an update while open, renamed cleanly, and was removed with its shortcut, uninstall entry and data. The uninstall entry's own command works too. |
-| 2 | **§13 fixes** (section 4.2) and custom CSS/JS at document start, with automated tests. | The §13.3 checks pass in CI on Windows. |
+| 2 | **§13 fixes** (section 4.2) and custom CSS/JS at document start, with automated tests (**built, 2026-12-09**). | The §13.3 checks pass in CI on Windows. **Passing locally:** `scripts/e2e-runtime.mjs` checks the address, custom CSS before the page's first script under a strict CSP and with `@import`, the size in logical pixels, IPC on `www.`, and zoom reset and kept. The CI job is in `ci.yml` and runs once the branch is pushed. Three items are deferred (section 13). |
 | 3 | **macOS and Linux creation** (section 5), with signing through `macsign`. | Created apps pass the CI end-to-end tests on all three platforms. One manual check on a real Mac. |
 | 4 | **Content blocking** with Nativy's list cache, per-app groups and the allow list. | Blocking works on a test page in CI on all three platforms. The lists update without recreating apps. |
 | 5 | **Nativy UI:** instant creation (the queue and build log become a short progress step), **Update apps**, migration, and the legacy pake-cli setting. | The 0.2.0 release. |
@@ -357,12 +357,20 @@ Work went on with the recommended answer for each question below. Each can still
 
 Questions that came up while building phase 1 (same rule: the default was taken, to be confirmed):
 
-7. **How far the IPC grant reaches.** Taken: the configured host without `www.`, plus its subdomains, plus https for an http address. Not the whole registrable domain (`app.example.com` doesn't grant `example.com`), which would need the public-suffix list. Wider if sign-ins on a parent domain need it?
+7. **How far the IPC grant reaches.** Taken: the configured host without `www.`, plus its subdomains, plus https for an http address. Not the whole registrable domain (`app.example.com` doesn't grant `example.com`). Since the V3.22.0 merge it never crosses a public suffix, checked with the `psl` crate as upstream does: `www.github.io` keeps its `www.`. Wider if sign-ins on a parent domain need it?
 8. **What still goes through pake-cli on Windows:** apps that open a local file, WebAssembly apps (they need COOP/COEP headers set at compile time) and debug builds. Taken: they fall back to pake-cli, and the log says why. Local-file apps move to the runtime with `site/` (section 5) in phase 5.
 9. **Icons in SVG, WebP, JPEG or ICNS** aren't converted for the exe yet, so those apps keep the runtime's icon. Taken: leave them for phase 5, since Nativy's site icons and monograms are PNG.
 10. **Removing an app keeps its data** (sign-ins, settings), both from Nativy's Delete (unless **Reset app data** is ticked) and from Windows' Settings > Apps. Taken: keep it, as a browser keeps a profile.
 11. **Three `invoke.rs` tests** carried over from Pake fail on this PC (local-server redirect and cookie tests). Unmodified Pake fails them here too, so it's the machine, not the fork. Taken: leave them; CI shows whether they pass on a clean runner.
 12. **The macOS runtime build** (universal binary) is left for phase 3, with macOS creation.
+
+Questions from phase 2 (same rule):
+
+13. **Custom CSS with `@import`.** A constructed stylesheet can't hold `@import` rules, so they become `<link>` elements, which load only where the site's Content-Security-Policy allows their address. The rest of the CSS is never blocked. Taken: that, and the editor help could say so.
+14. **Deferred from phase 2:**
+    - Showing the window before the page loads. It needs a first-paint signal and a saved background colour on Windows; start-up already equals pake-cli's.
+    - Extra IPC domains listed in the config.
+    - One shared shortcut parser list (the runtime's) instead of the copies in `validate.rs` and `validation.ts`. The runtime now reports a bad shortcut, which Nativy shows on the app's page.
 
 Noticed in phase 1, to fix later:
 

@@ -1,4 +1,4 @@
-# Where the runtime rewrite stands (handoff, 2026-12-08)
+# Where the runtime rewrite stands (handoff, 2026-12-09)
 
 Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`. Its section 13 lists the decisions taken without asking, to confirm with the owner.
 
@@ -6,12 +6,12 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`. Its section 13 lists the d
 - **Phase 0 and phase 1: done and pushed** (`de002e7`).
   - Windows apps are made from the runtime in about a second.
   - This was checked end to end with the release build: create, launch, update while open (refused), rename, remove, and the uninstall entry.
-- **CI run on the pushed branch:** https://github.com/RVerheggen/nativy/actions/runs/47956794526. It was still running at handoff. **Check its result first.** CI runs on main and PRs only, so start it by hand with `gh workflow run ci.yml --ref rewrite-plan`.
+- **CI run on the pushed phase 1:** passed (run 47956794526). CI runs on main and PRs only, so start it by hand with `gh workflow run ci.yml --ref rewrite-plan`.
 
-## Phase 2: in progress, committed locally as WIP, not pushed, not fully verified
-Built, and passing unit tests and clippy on both crates:
+## Phase 2: built and checked locally, not pushed
+Built, passing unit tests, clippy and `scripts/e2e-runtime.mjs` locally:
 1. **Custom CSS at document start.**
-   - The runtime reads `nativy/custom.css` and injects `src/inject/custom_css.js`: an adopted stylesheet, with a `<style>` fallback for `@import`.
+   - The runtime reads `nativy/custom.css` and injects `src/inject/custom_css.js`: an adopted stylesheet, with `@import` rules as `<link>` elements.
    - Nativy writes CSS there instead of wrapping it in `custom.js`. The inline code comes first, then the extra files, as the editor help says. The pake-cli path's order was fixed to match.
    - New option `runScriptsEarly` ("Run custom JavaScript early"): Windows only, and runtime apps only.
 2. **Saved state yields to changed settings** (`runtime/src-tauri/src/app/saved_state.rs`).
@@ -25,30 +25,18 @@ Built, and passing unit tests and clippy on both crates:
    - `BuildRecord.runtime` hides the SmartScreen note for runtime apps.
 
 ## Next, in order
-0. ~~Merge Pake V3.22.0~~ **Done 2026-12-08** (see `runtime/UPSTREAM.md`). The IPC grant now stops at a public suffix. Tests and clippy pass, apart from the three `invoke.rs` tests that fail on this PC only. **Not yet checked in a real app:** the owner asked not to open app windows until they say so (they take focus). Do that check together with step 1.
-   - Follow-up: the runtime can now serve local-file apps from `nativy/site` (upstream's `local_site.rs`). Nativy still sends Local apps to pake-cli (`runtimeapp::pake_cli_reason`); make it copy the files into `nativy/site` instead (decision 8).
-1. **Finish `scripts/e2e-runtime.mjs` (written, never run).**
-   - The ignored test `e2e_runtime_app_removed` it calls now exists (`src-tauri/src/runtimeapp.rs`).
-   - It opens an app window, which takes focus: **ask the owner before running it.**
-   - Run it locally:
-     1. `npm run runtime:build`
-     2. `node scripts/e2e-runtime.mjs`
-   - Fix whatever fails. Things to watch:
-     - whether `*.localhost` resolves in WebView2;
-     - whether `Page.reload` re-runs init scripts;
-     - the exact `innerWidth` against 900 at 125 % scaling.
-2. **Check custom CSS by hand in a real app:** for example a site with a strict CSP, and `@import`.
-3. **Add a CI job** (Windows) that runs `npm run runtime:build` and then `node scripts/e2e-runtime.mjs`. That is phase 2's "done when".
-4. **Deferred from phase 2** (note it in the plan, section 13):
-   - Showing the window before the page loads needs a first-paint signal and a saved background colour on Windows. Start-up already equals pake-cli's.
-   - Extra IPC domains in config.
-   - A shared shortcut parser list.
-5. **Then:** update `REWRITE_PLAN.md` (phase 2 row, section 4.2), the CHANGELOG Unreleased section and FEATURE_AUDIT §13, then commit and push. Phase 3 (macOS and Linux creation) follows.
+- **Done 2026-12-08/09:** Pake V3.22.0 merged (see `runtime/UPSTREAM.md`), with the IPC grant stopping at a public suffix. `scripts/e2e-runtime.mjs` passes locally (9 checks), custom CSS `@import` fixed (now `<link>` elements), the Windows CI step added to `ci.yml`. Phase 2's deferred items are in `REWRITE_PLAN.md` §13 (14).
+1. **Push `rewrite-plan` (ask the owner first) and run CI on it:** `gh workflow run ci.yml --ref rewrite-plan`. Phase 2 is done when the new "Runtime end-to-end check" step passes there. Watch for: whether the runner can show a WebView2 window, and the `invoke.rs` tests that fail on this PC.
+2. **Local-file apps through the runtime:** the runtime serves `nativy/site` since the merge (upstream's `local_site.rs`). Nativy still sends Local apps to pake-cli (`runtimeapp::pake_cli_reason`); make it copy the files into `nativy/site` instead (decision 8).
+3. **Phase 3:** macOS and Linux creation (REWRITE_PLAN.md section 5).
+
+The e2e script opens an app window, which takes focus: **ask the owner before running it locally.**
 
 ## Known, not yet fixed
 - `npm run app:build` recompiles the runtime every time (several minutes), even when it is unchanged.
 - Two or three `invoke.rs` tests carried over from Pake fail on this PC only. Unmodified Pake fails them here too.
 - Nativy started from Claude's shell runs in the desktop app's sandbox: AppData and HKCU writes are redirected. Fine for tests, but it's not the user's real library.
+- AdGuard on this PC rewrites Content-Security-Policy headers and `<meta>` policies to allow inline styles, even on localhost.
 
 ## How things were tested
 These helpers are in the session scratchpad and may be gone; they're simple to rewrite:

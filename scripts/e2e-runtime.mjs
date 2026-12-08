@@ -8,7 +8,8 @@
 // settings" behind, starts the app with WebView2's DevTools port open, and
 // checks in the running page:
 //   - functions (IPC) work on www.app.localhost, a subdomain of the address;
-//   - custom CSS is there before the page's first script;
+//   - custom CSS is there before the page's first script, under a strict
+//     Content-Security-Policy, and its @import rules load;
 //   - the window opens at the configured size in logical pixels;
 //   - a changed address and size win over the saved last page and window;
 //   - a changed Zoom setting wins over the remembered zoom, once.
@@ -32,21 +33,40 @@ if (process.platform !== "win32") {
 
 // The test page. `/start` sends the app on to www., as many sites do. The
 // head script runs before anything else of the page's own.
+const CSP = "default-src 'self'; style-src 'self'; script-src 'self' 'unsafe-inline'";
 const page = `<!doctype html><html><head><title>Nativy E2E</title>
-<script>window.__probeAtHead = getComputedStyle(document.documentElement).getPropertyValue("--nativy-probe").trim();</script>
+<script>{ const meta = document.createElement("meta"); meta.httpEquiv = "Content-Security-Policy"; meta.content = ${JSON.stringify(CSP)}; document.head.append(meta); }
+window.__probeAtHead = getComputedStyle(document.documentElement).getPropertyValue("--nativy-probe").trim();
+window.__violations = [];
+document.addEventListener("securitypolicyviolation", (e) => window.__violations.push(e.violatedDirective + " " + (e.blockedURI || "inline")));
+document.addEventListener("DOMContentLoaded", () => {
+  const s = document.createElement("style");
+  s.textContent = ":root { --page-style: 1 }";
+  document.head.append(s);
+  window.__pageStyleBlocked = !s.sheet;
+});</script>
 </head><body><p>Nativy end-to-end page</p></body></html>`;
 const server = createServer((req, res) => {
   if (req.url === "/start") {
     res.writeHead(302, { Location: `http://www.app.localhost:${PORT}/page` });
     return res.end();
   }
-  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+  if (req.url === "/extra.css") {
+    res.writeHead(200, { "Content-Type": "text/css" });
+    return res.end(":root { --nativy-import: 1; }");
+  }
+  // Styles only from the site's own files: no <style> elements. As a header,
+  // and again from the page's first script, because filtering proxies such
+  // as AdGuard rewrite the header and any <meta> policy to allow inline
+  // styles; one built by a script they do not see.
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": CSP });
   res.end(page);
 });
 await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
 
 const work = mkdtempSync(join(tmpdir(), "nativy-e2e-"));
 let app;
+let identifier;
 let failures = 0;
 const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
@@ -57,11 +77,12 @@ try {
   // Make the app as Nativy does.
   const made = spawnSync(
     "cargo",
-    ["test", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), "--no-default-features", "--lib", "e2e_runtime_app", "--", "--ignored", "--nocapture"],
+    ["test", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), "--no-default-features", "--lib", "runtimeapp::tests::e2e_runtime_app", "--", "--exact", "--ignored", "--nocapture"],
     { stdio: "inherit", shell: true, env: { ...process.env, NATIVY_RUNTIME: runtime, NATIVY_E2E_URL: address, NATIVY_E2E_DIR: work } },
   );
   if (made.status !== 0) throw new Error("making the app failed");
-  const { exe, identifier } = JSON.parse(readFileSync(join(work, "app.json"), "utf8"));
+  let exe;
+  ({ exe, identifier } = JSON.parse(readFileSync(join(work, "app.json"), "utf8")));
 
   // State an older version of the app's settings left: another address, a
   // last page there, and a 500 x 400 window.
@@ -88,10 +109,18 @@ try {
 
   const href = await run("location.href");
   check("opens the configured address, not the old last page", href === `http://www.app.localhost:${PORT}/page`, href);
+  // The page's own <style> elements must be blocked, or the CSP checks prove nothing.
+  const blocked = await run("window.__pageStyleBlocked");
+  check("the page's Content-Security-Policy is in force", blocked === true, JSON.stringify(await run("window.__violations")));
   const probe = await run("window.__probeAtHead");
   check("custom CSS is there before the page's first script", probe === "1", JSON.stringify(probe));
   const size = await run("[innerWidth, innerHeight]");
   check("opens at 900 x 640 logical pixels, not the old saved size", Math.abs(size[0] - 900) <= 1 && Math.abs(size[1] - 640) <= 1, size.join(" x "));
+  await waitFor(
+    () => run(`getComputedStyle(document.documentElement).getPropertyValue("--nativy-import").trim() === "1"`),
+    "the custom CSS's @import",
+    10,
+  ).then(() => check("custom CSS's @import rules load", true), (e) => check("custom CSS's @import rules load", false, e.message));
   const ipc = await run(`window.__PAKE_NATIVE__.core.invoke("set_zoom", { percent: 100 }).then(() => "ok", (e) => String(e))`);
   check("functions work on www., a subdomain of the address", ipc === "ok", ipc);
 
@@ -116,10 +145,14 @@ try {
   // Nativy's own removal: folder, shortcut, uninstall entry.
   spawnSync(
     "cargo",
-    ["test", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), "--no-default-features", "--lib", "e2e_runtime_app_removed", "--", "--ignored"],
+    ["test", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), "--no-default-features", "--lib", "runtimeapp::tests::e2e_runtime_app_removed", "--", "--exact", "--ignored"],
     { stdio: "ignore", shell: true, env: { ...process.env, NATIVY_E2E_DIR: work } },
   );
   rmSync(work, { recursive: true, force: true });
+  // The app's own data: saved state, and the WebView2 profile.
+  for (const base of identifier ? [process.env.APPDATA, process.env.LOCALAPPDATA] : []) {
+    rmSync(join(base, identifier), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  }
 }
 console.log(failures ? `${failures} check(s) failed.` : "All checks passed.");
 process.exit(failures ? 1 : 0);

@@ -71,6 +71,12 @@ jobs:
       - name: Build and bundle the Tauri app
         run: npm run app:build
 
+      # Makes an app from the runtime the build above bundled, starts it and
+      # checks it in the running page (REWRITE_PLAN.md phase 2).
+      - name: Runtime end-to-end check
+        if: runner.os == 'Windows'
+        run: node scripts/e2e-runtime.mjs
+
       - name: Check the macOS signature
         if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
         run: bash .github/scripts/macos-verify.sh src-tauri/target/release/bundle/macos/Nativy.app

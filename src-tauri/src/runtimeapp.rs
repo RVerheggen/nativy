@@ -93,19 +93,10 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>) -> Value {
     put("url_type", json!("web"));
     put("width", json!(o.width));
     put("height", json!(o.height));
-    // Pake makes the unset minimum equal to the full size when only one is
-    // given (FEATURE_AUDIT §5.1); Nativy pairs them, as for pake-cli.
-    let (mut min_w, mut min_h) = (o.min_width, o.min_height);
-    if (min_w > 0) != (min_h > 0) {
-        if min_w == 0 {
-            min_w = o.width.min(320);
-        }
-        if min_h == 0 {
-            min_h = o.height.min(240);
-        }
-    }
-    put("min_width", json!(min_w));
-    put("min_height", json!(min_h));
+    // The runtime leaves an unset minimum unset (pake-cli builds need the
+    // pairing in `pake::config_json`).
+    put("min_width", json!(o.min_width));
+    put("min_height", json!(o.min_height));
     put("fullscreen", json!(o.fullscreen));
     put("maximize", json!(o.maximize));
     put("resizable", json!(true));
@@ -184,34 +175,40 @@ pub fn safe_domains_to_regex(domains: &str) -> String {
     format!(r"^https?:\/\/(?:[^/?#@]+\.)*(?:{})(?::\d+)?(?:[/?#]|$)", escaped.join("|"))
 }
 
-/// The page code pake-cli would compile into `custom.js`, in the same order
-/// and wrapping (its `combineFiles`): each file runs on `DOMContentLoaded`,
-/// CSS through the runtime's style injector.
-pub fn custom_js(app: &AppEntry) -> Result<String, String> {
-    let mut parts = Vec::new();
+/// The app's page code for the runtime: `custom.css`, applied before the
+/// first paint (the runtime's `custom_css.js`), and `custom.js`. The inline
+/// code comes first and the extra files after it, as the editor says. The
+/// JavaScript waits for `DOMContentLoaded`, as pake-cli's `combineFiles`
+/// has it, unless the app runs it early. The runtime applies a changed Zoom
+/// setting itself (its `saved_state.rs`), so Nativy's zoom script is not
+/// needed here.
+pub struct PageCode {
+    pub css: String,
+    pub js: String,
+}
+
+pub fn page_code(app: &AppEntry) -> Result<PageCode, String> {
+    let mut sheets: Vec<String> = Vec::new();
+    let mut scripts: Vec<String> = Vec::new();
+    let wait = |body: &str| format!("window.addEventListener('DOMContentLoaded', (_event) => {{\n{body}\n}});");
     let mut add = |name: &str, body: &str| {
-        if name.to_ascii_lowercase().ends_with(".css") {
-            let css = serde_json::to_string(body).unwrap_or_default();
-            parts.push(format!(
-                "window.addEventListener('DOMContentLoaded', (_event) => {{\n  const css = {css};\n  if (typeof window.__PAKE_INJECT_STYLE__ === 'function') {{\n    window.__PAKE_INJECT_STYLE__(css);\n  }} else {{\n    const style = document.createElement('style');\n    style.textContent = css;\n    document.head.appendChild(style);\n  }}\n}});"
-            ));
+        if body.trim().is_empty() {
+        } else if name.to_ascii_lowercase().ends_with(".css") {
+            sheets.push(body.to_string());
+        } else if app.options.run_scripts_early {
+            // Its own scope, so one file's names do not clash with the next.
+            scripts.push(format!("(() => {{\n{body}\n}})();"));
         } else {
-            parts.push(format!("window.addEventListener('DOMContentLoaded', (_event) => {{\n{body}\n}});"));
+            scripts.push(wait(body));
         }
     };
+    add("custom.css", &app.custom_css);
+    add("custom.js", &app.custom_js);
     for file in &app.options.inject {
         let body = std::fs::read_to_string(file).map_err(|e| format!("cannot read {file}: {e}"))?;
         add(file, &body);
     }
-    if app.source == SourceKind::Web {
-        add("nativy-zoom.js", &crate::pake::zoom_script(app.options.zoom));
-    }
-    for (body, name) in [(&app.custom_css, "custom.css"), (&app.custom_js, "custom.js")] {
-        if !body.trim().is_empty() {
-            add(name, body);
-        }
-    }
-    Ok(parts.join("\n"))
+    Ok(PageCode { css: sheets.join("\n"), js: scripts.join("\n") })
 }
 
 /// The app's file name: its name with what Windows forbids replaced.
@@ -229,6 +226,35 @@ pub fn exe_stem(name: &str) -> String {
         stem.push('_');
     }
     stem.chars().take(100).collect()
+}
+
+/// Whether `app`'s current build was made from the runtime: its folder
+/// holds the runtime's settings. Such an app keeps its saved state in step
+/// with its settings itself.
+pub fn is_made_from_runtime(app: &AppEntry) -> bool {
+    app.output_dir.as_ref().is_some_and(|dir| Path::new(dir).join("nativy").join("app.json").is_file())
+}
+
+/// Why an app made from the runtime could not start, and the problems of
+/// its last start that did not stop it (the runtime's `last-error.txt` and
+/// `last-warnings.txt`).
+#[derive(Debug, Default, serde::Serialize)]
+pub struct Problems {
+    pub error: Option<String>,
+    pub warnings: Vec<String>,
+}
+
+pub fn problems(app: &AppEntry) -> Problems {
+    if !is_made_from_runtime(app) {
+        return Problems::default();
+    }
+    let dir = Path::new(app.output_dir.as_deref().unwrap_or_default()).join("nativy");
+    let read = |file: &str| std::fs::read_to_string(dir.join(file)).unwrap_or_default();
+    let error = read("last-error.txt").trim().to_string();
+    Problems {
+        error: (!error.is_empty()).then_some(error),
+        warnings: read("last-warnings.txt").lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect(),
+    }
 }
 
 /// What an earlier install left, from its record.
@@ -325,12 +351,14 @@ pub fn create(
     };
     let settings = serde_json::to_string_pretty(&app_json(app, tray)).map_err(|e| e.to_string())?;
     crate::util::atomic_write(&config_dir.join("app.json"), settings.as_bytes()).map_err(|e| e.to_string())?;
-    let script = custom_js(app)?;
-    let script_path = config_dir.join("custom.js");
-    if script.is_empty() {
-        let _ = std::fs::remove_file(&script_path);
-    } else {
-        crate::util::atomic_write(&script_path, script.as_bytes()).map_err(|e| e.to_string())?;
+    let code = page_code(app)?;
+    for (body, file) in [(&code.css, "custom.css"), (&code.js, "custom.js")] {
+        let path = config_dir.join(file);
+        if body.is_empty() {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            crate::util::atomic_write(&path, body.as_bytes()).map_err(|e| e.to_string())?;
+        }
     }
     let _ = std::fs::remove_file(config_dir.join("last-error.txt"));
     // GPL-3.0: the licence and the notice of changes go with every copy.
@@ -477,7 +505,7 @@ mod tests {
         assert_eq!(w["title"], "Live");
         assert_eq!(w["hide_on_close"], true);
         assert_eq!(w["start_to_tray"], true);
-        assert_eq!((w["min_width"].as_u64(), w["min_height"].as_u64()), (Some(500), Some(240)));
+        assert_eq!((w["min_width"].as_u64(), w["min_height"].as_u64()), (Some(500), Some(0)));
         assert_eq!(w["internal_url_regex"], safe_domains_to_regex("id.twitch.tv,passport.example"));
         assert_eq!(value["config"]["user_agent"], json!({ "windows": "Custom UA" }));
         assert_eq!(value["config"]["system_tray"]["windows"], true);
@@ -497,24 +525,33 @@ mod tests {
     }
 
     #[test]
-    fn custom_js_wraps_each_part_like_pake_cli() {
+    fn page_code_puts_css_apart_and_js_in_order() {
         let dir = std::env::temp_dir().join(format!("nativy-runtimeapp-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("extra.css");
-        std::fs::write(&file, "body { color: red }").unwrap();
+        let css_file = dir.join("extra.css");
+        let js_file = dir.join("extra.js");
+        std::fs::write(&css_file, "a { color: blue }").unwrap();
+        std::fs::write(&js_file, "const x = 2;").unwrap();
         let mut a = app();
-        a.options.inject = vec![file.to_string_lossy().into_owned()];
-        a.custom_js = "console.log(1) // ends in a comment".into();
-        let js = custom_js(&a).unwrap();
-        let first_css = js.find("body { color: red }").unwrap();
-        let zoom = js.find("nativyZoomSetting").unwrap();
-        let script = js.find("console.log(1)").unwrap();
-        assert!(first_css < zoom && zoom < script);
-        assert!(js.contains("__PAKE_INJECT_STYLE__(css)"));
+        a.options.inject = vec![css_file.to_string_lossy().into_owned(), js_file.to_string_lossy().into_owned()];
+        a.custom_css = "body { color: red }".into();
+        a.custom_js = "const x = 1; // ends in a comment".into();
+        let code = page_code(&a).unwrap();
+        // Inline CSS first, then the files: later rules win ties.
+        assert_eq!(code.css, "body { color: red }\na { color: blue }");
+        assert!(code.js.find("const x = 1").unwrap() < code.js.find("const x = 2").unwrap());
+        assert_eq!(code.js.matches("DOMContentLoaded").count(), 2);
         // The closing line survives a trailing line comment.
-        assert!(js.ends_with("// ends in a comment\n});"));
+        assert!(code.js.contains("// ends in a comment\n});"));
+
+        a.options.run_scripts_early = true;
+        let code = page_code(&a).unwrap();
+        // Nothing waits; each file has its own scope.
+        assert_eq!(code.js.matches("DOMContentLoaded").count(), 0);
+        assert!(code.js.contains("(() => {\nconst x = 1; // ends in a comment\n})();"));
+
         a.options.inject = vec![dir.join("missing.js").to_string_lossy().into_owned()];
-        assert!(custom_js(&a).is_err());
+        assert!(page_code(&a).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -572,7 +609,9 @@ mod tests {
         assert!(Path::new(&made.path).ends_with("Twitch.exe"));
         let settings: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("nativy/app.json")).unwrap()).unwrap();
         assert_eq!(settings["identifier"], a.identifier.as_str());
-        assert!(dir.join("nativy/custom.js").is_file());
+        // No custom code: no files for it.
+        assert!(!dir.join("nativy/custom.js").exists());
+        assert!(!dir.join("nativy/custom.css").exists());
 
         // A rename replaces the exe and the shortcut.
         a.name = "Twitch Live".into();
@@ -590,6 +629,29 @@ mod tests {
         remove(&a, &places).unwrap();
         assert!(!dir.exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The app `scripts/e2e-runtime.mjs` checks (FEATURE_AUDIT 13.3), made
+    /// as Nativy makes it. Needs `NATIVY_RUNTIME`, `NATIVY_E2E_URL` and
+    /// `NATIVY_E2E_DIR`; writes `app.json` there with the exe and identifier.
+    #[test]
+    #[ignore = "part of scripts/e2e-runtime.mjs"]
+    fn e2e_runtime_app() {
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        let runtime = runtime_binary(None).expect("set NATIVY_RUNTIME to a built nativy-runtime");
+        let root = PathBuf::from(var("NATIVY_E2E_DIR"));
+        let places = Places { programs: root.join("Programs"), start_menu: root.join("Start Menu") };
+        let mut a = app();
+        a.name = "Nativy E2E".into();
+        a.identifier = format!("app.nativy.e2e.p{}", std::process::id());
+        a.url = var("NATIVY_E2E_URL");
+        a.options.width = 900;
+        a.options.height = 640;
+        a.custom_css = ":root { --nativy-probe: 1; }".into();
+        let made = create(&a, &runtime, None, &places, |line| println!("{line}")).unwrap();
+        let out = json!({ "exe": made.path, "identifier": a.identifier, "url": a.url });
+        std::fs::write(root.join("app.json"), out.to_string()).unwrap();
+        println!("{out}");
     }
 
     #[test]

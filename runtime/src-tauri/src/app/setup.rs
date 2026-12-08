@@ -160,7 +160,9 @@ pub fn set_global_shortcut(
     let shortcut_hotkey = match Shortcut::from_str(&shortcut) {
         Ok(s) => s,
         Err(error) => {
-            eprintln!("[Pake] Invalid activation shortcut '{shortcut}': {error}");
+            crate::util::report_warning(&format!(
+                "The activation shortcut {shortcut} is not one this app can use ({error})."
+            ));
             return Ok(());
         }
     };
@@ -195,7 +197,9 @@ pub fn set_global_shortcut(
     }
 
     if let Err(error) = app.global_shortcut().register(shortcut_hotkey) {
-        eprintln!("[Pake] Failed to bind global shortcut '{shortcut}': {error}");
+        crate::util::report_warning(&format!(
+            "The activation shortcut {shortcut} could not be set up; another program may already use it ({error})."
+        ));
     }
 
     Ok(())

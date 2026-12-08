@@ -56,6 +56,9 @@ pub struct AppOptions {
     // Content (R-CON-1): extra CSS/JS files, in addition to the inline
     // `custom_css` / `custom_js` kept on the entry.
     pub inject: Vec<String>,
+    /// Run the custom JavaScript as the page starts, before its own scripts,
+    /// instead of at DOMContentLoaded. Apps made from the runtime only.
+    pub run_scripts_early: bool,
 
     // Downloads (R-DL-1)
     pub download_dir: String,
@@ -124,6 +127,7 @@ impl Default for AppOptions {
             internal_url_regex: String::new(),
             force_internal_navigation: false,
             inject: Vec::new(),
+            run_scripts_early: false,
             download_dir: String::new(),
             incognito: false,
             password_autosave: false,
@@ -198,6 +202,9 @@ pub struct BuildRecord {
     pub error: Option<BuildFailure>,
     /// The command line that ran (for the log header and bug reports).
     pub command: String,
+    /// Made from Nativy's runtime rather than built with pake-cli.
+    #[serde(default)]
+    pub runtime: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

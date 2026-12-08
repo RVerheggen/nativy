@@ -269,6 +269,12 @@ const GLOBAL_API_NAME: &str =
 /// A local app's own pages only: a site it links out to stays without the name.
 const GLOBAL_API_NAME_ON_LOCAL_PAGES: &str = "if (!window.__TAURI__ && (location.protocol === 'tauri:' || location.hostname === 'tauri.localhost')) { window.__TAURI__ = window.__PAKE_NATIVE__; }";
 
+/// Nativy: the script that applies the app's custom CSS at document start.
+fn custom_css_script(css: &str) -> String {
+    let literal = serde_json::to_string(css).unwrap_or_else(|_| "\"\"".into());
+    include_str!("../inject/custom_css.js").replace("__NATIVY_CUSTOM_CSS__", &literal)
+}
+
 fn global_api_name_script(url_type: &str, custom_js: &str) -> Option<&'static str> {
     if custom_js.contains("__TAURI__") {
         Some(GLOBAL_API_NAME)
@@ -867,28 +873,16 @@ fn build_window(
         (f64::from(size.width), f64::from(size.height))
     });
 
-    #[cfg(target_os = "windows")]
-    {
-        // The config size is read as physical pixels here, as before.
-        let (width, height) = crate::util::fit_to_work_area(
-            window_config.width,
-            window_config.height,
-            work_area,
-            TITLE_BAR_ALLOWANCE * scale_factor,
-        );
-        window_builder = window_builder.inner_size(width / scale_factor, height / scale_factor);
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        let (width, height) = crate::util::fit_to_work_area(
-            window_config.width,
-            window_config.height,
-            work_area.map(|(width, height)| (width / scale_factor, height / scale_factor)),
-            TITLE_BAR_ALLOWANCE,
-        );
-        window_builder = window_builder.inner_size(width, height);
-    }
+    // Nativy: logical pixels on every platform. Pake read the size as
+    // physical pixels on Windows, so a window opened smaller on a scaled
+    // display, and smaller than its own logical minimum (FEATURE_AUDIT 13.2).
+    let (width, height) = crate::util::fit_to_work_area(
+        window_config.width,
+        window_config.height,
+        work_area.map(|(width, height)| (width / scale_factor, height / scale_factor)),
+        TITLE_BAR_ALLOWANCE,
+    );
+    window_builder = window_builder.inner_size(width, height);
 
     window_builder = window_builder
         .always_on_top(window_config.always_on_top)
@@ -902,18 +896,11 @@ fn build_window(
         window_builder = window_builder.fullscreen(window_config.fullscreen);
     }
 
+    // Nativy: a minimum left unset stays unset. Pake made it the full
+    // configured size, so setting only a minimum width also fixed the height.
     if window_config.min_width > 0.0 || window_config.min_height > 0.0 {
-        let min_w = if window_config.min_width > 0.0 {
-            window_config.min_width
-        } else {
-            window_config.width
-        };
-        let min_h = if window_config.min_height > 0.0 {
-            window_config.min_height
-        } else {
-            window_config.height
-        };
-        window_builder = window_builder.min_inner_size(min_w, min_h);
+        window_builder = window_builder
+            .min_inner_size(window_config.min_width.max(0.0), window_config.min_height.max(0.0));
     }
 
     // Tauri's drag-drop handler takes file drops before the page and breaks
@@ -967,6 +954,9 @@ fn build_window(
     window_builder = window_builder
         .initialization_script(include_str!("../inject/bridge.js"))
         .initialization_script(include_str!("../inject/styles.js"));
+    if let Some(script) = config.runtime_custom_css.as_deref().map(custom_css_script) {
+        window_builder = window_builder.initialization_script(script);
+    }
 
     if window_config.enable_find {
         window_builder = window_builder.initialization_script(include_str!("../inject/find.js"));
@@ -982,6 +972,12 @@ fn build_window(
             window_builder.initialization_script(include_str!("../inject/fullscreen.js"));
     }
 
+    // Nativy: the Zoom setting over the remembered zoom, before event.js
+    // restores it.
+    if config.runtime_app && label == "pake" {
+        window_builder = window_builder
+            .initialization_script(crate::app::saved_state::zoom_setting_script(window_config.zoom));
+    }
     window_builder = window_builder
         .initialization_script(include_str!("../inject/event.js"))
         .initialization_script(include_str!("../inject/style.js"))
@@ -1698,8 +1694,15 @@ fn page_config(window_config: &WindowConfig, extensions_run: bool, page_popup: b
 
 #[cfg(test)]
 mod site_style_tests {
-    use super::page_config;
+    use super::{custom_css_script, page_config};
     use crate::app::config::PakeConfig;
+
+    #[test]
+    fn custom_css_is_embedded_as_a_string_literal() {
+        let script = custom_css_script("body::after { content: \"</style>\" }\n");
+        assert!(script.contains(r#"const css = "body::after { content: \"</style>\" }\n";"#));
+        assert!(!script.contains("__NATIVY_CUSTOM_CSS__"));
+    }
 
     #[test]
     fn site_styles_turn_off_only_where_extensions_run() {

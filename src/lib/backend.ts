@@ -1,6 +1,7 @@
 import type {
   AppEntry,
   AppInput,
+  AppProblems,
   BuildFinishedEvent,
   BuildLogEvent,
   BuildQueueEvent,
@@ -51,6 +52,7 @@ export interface Backend {
   getCacheSize(): Promise<number>;
   clearBuildCache(): Promise<void>;
   appDataPaths(id: string): Promise<string[]>;
+  appProblems(id: string): Promise<AppProblems>;
   resetAppData(id: string): Promise<string[]>;
   readIconPreview(path: string): Promise<string>;
   /** URL the webview can display for an icon in Nativy's icon store. */

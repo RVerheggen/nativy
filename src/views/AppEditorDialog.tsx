@@ -558,7 +558,7 @@ function ContentEditor({
       <Field
         label="Custom CSS"
         htmlFor="custom-css"
-        help="Applied to every page the app opens. Falls back to constructed stylesheets on sites that forbid inline styles."
+        help="Applied to every page the app opens, before it first appears in apps made from Nativy's runtime. Works on sites that forbid inline styles."
         messages={messagesFor("customCss")}
       >
         <Textarea
@@ -574,7 +574,7 @@ function ContentEditor({
       <Field
         label="Custom JavaScript"
         htmlFor="custom-js"
-        help="Runs after the page loads, on every site the app visits, including sign-in pages."
+        help="Runs once each page has loaded (or as it starts, with Run custom JavaScript early), on every site the app visits, including sign-in pages."
         messages={messagesFor("customJs")}
       >
         <Textarea

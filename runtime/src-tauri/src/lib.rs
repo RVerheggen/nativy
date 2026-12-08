@@ -301,6 +301,11 @@ pub fn run_app() {
     if pake_config.runtime_app {
         util::set_app_user_model_id(&tauri_config.identifier);
     }
+    // Nativy: a changed setting wins over the saved state; before the
+    // window-state plugin reads its file.
+    if pake_config.runtime_app {
+        app::saved_state::reconcile(&tauri_config.identifier, &pake_config.windows[0]);
+    }
     // A runtime app's login item follows its own setting; a CLI build has none to keep.
     if pake_config.runtime_app {
         app::autostart::reconcile(

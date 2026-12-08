@@ -403,6 +403,9 @@ export function createMockBackend(): Backend {
         ? [`C:\\Users\\you\\AppData\\Roaming\\${app.identifier}`, `C:\\Users\\you\\AppData\\Roaming\\${app.name}\\EBWebView`]
         : [`~/.config/${app.identifier}`, `~/.local/share/${app.identifier}`];
     },
+    async appProblems() {
+      return { error: null, warnings: [] };
+    },
     async resetAppData(id) {
       return backend.appDataPaths(id);
     },

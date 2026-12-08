@@ -147,6 +147,7 @@ pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>, notes: &[S
             warnings: vec![],
             error: None,
             command: command.clone(),
+            runtime: false,
         });
     })?;
 
@@ -380,6 +381,7 @@ fn make_from_runtime(
             warnings: vec![],
             error: None,
             command: command.clone(),
+            runtime: true,
         });
     })?;
     let _ = handle.emit(EVENT_STARTED, BuildStartedEvent { app: updated, started_at });
@@ -434,9 +436,6 @@ fn make_from_runtime(
             a.status = AppStatus::Failed;
         }
     })?;
-    if ok {
-        crate::appdata::sync_saved_state(handle, &result);
-    }
     let _ = handle.emit(EVENT_FINISHED, BuildFinishedEvent { app: result.clone(), ok, cancelled: false });
     notify_done(handle, &result, ok, failure.map(|f| f.message));
     Ok(result)
@@ -631,6 +630,7 @@ fn record_start_failure(handle: &AppHandle, app_id: &str, e: AppError) {
             warnings: vec![],
             error: Some(failure),
             command: String::new(),
+            runtime: false,
         });
     });
     let _ = std::fs::write(

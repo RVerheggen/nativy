@@ -20,6 +20,9 @@ tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
 serde_json = "1.0.154"
+# Nativy: the app's folders before Tauri starts (saved_state.rs); already in
+# the tree through Tauri.
+dirs = "7"
 serde = { version = "1.0.229", features = ["derive"] }
 # Passkeys (src/app/passkey): base64url, the client data hash, registrable domains.
 base64 = "0.23.1"

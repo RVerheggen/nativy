@@ -99,7 +99,7 @@ const LANGUAGE_NAMES: Record<string, string> = {
 
 export const OPTIONS: OptionDef[] = [
   // Window
-  { key: "width", label: "Width", group: "window", kind: "number", min: 200, max: 10000, unit: "px", help: "The size on first start. After that, the app opens at the size you left it. On Windows this is in screen pixels, so on a display scaled to 125 % the window opens smaller." },
+  { key: "width", label: "Width", group: "window", kind: "number", min: 200, max: 10000, unit: "px", help: "The size on first start, and again after you change it. Otherwise the app opens at the size you left it. Apps built with pake-cli on Windows read it in screen pixels, so on a display scaled to 125 % they open smaller." },
   { key: "height", label: "Height", group: "window", kind: "number", min: 200, max: 10000, unit: "px" },
   {
     key: "minWidth", label: "Minimum width", group: "window", kind: "number", min: 0, max: 10000, unit: "px",
@@ -177,6 +177,10 @@ export const OPTIONS: OptionDef[] = [
   {
     key: "inject", label: "Extra CSS and JS files", group: "content", kind: "files", extensions: ["css", "js"], advanced: true,
     help: "Local files, added after the CSS and JavaScript above.",
+  },
+  {
+    key: "runScriptsEarly", label: "Run custom JavaScript early", group: "content", kind: "bool", advanced: true, platforms: ["windows"],
+    help: "Runs it as each page starts, before the site's own scripts, instead of once the page has loaded. The page is still empty then. Apps built with pake-cli always wait.",
   },
 
   // Downloads

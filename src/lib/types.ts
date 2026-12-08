@@ -31,6 +31,7 @@ export interface AppOptions {
   internalUrlRegex: string;
   forceInternalNavigation: boolean;
   inject: string[];
+  runScriptsEarly: boolean;
   downloadDir: string;
   incognito: boolean;
   passwordAutosave: boolean;
@@ -79,6 +80,7 @@ export const DEFAULT_OPTIONS: AppOptions = {
   internalUrlRegex: "",
   forceInternalNavigation: false,
   inject: [],
+  runScriptsEarly: false,
   downloadDir: "",
   incognito: false,
   passwordAutosave: false,
@@ -122,6 +124,14 @@ export interface BuildRecord {
   warnings: string[];
   error: BuildFailure | null;
   command: string;
+  /** Made from Nativy's runtime rather than built with pake-cli. */
+  runtime?: boolean;
+}
+
+/** Problems from the last start of an app made from the runtime. */
+export interface AppProblems {
+  error: string | null;
+  warnings: string[];
 }
 
 export interface AppEntry {

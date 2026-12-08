@@ -99,7 +99,7 @@ pub fn prepare(paths: &Paths, app: &AppEntry, os: &str, build_dir: &Path) -> App
     std::fs::create_dir_all(&work)?;
     std::fs::create_dir_all(build_dir)?;
 
-    let mut inject: Vec<String> = app.options.inject.clone();
+    let mut inject: Vec<String> = Vec::new();
     if app.source == SourceKind::Web {
         let path = work.join("nativy-zoom.js");
         util::atomic_write(&path, zoom_script(app.options.zoom).as_bytes())?;
@@ -114,6 +114,9 @@ pub fn prepare(paths: &Paths, app: &AppEntry, os: &str, build_dir: &Path) -> App
             inject.push(path.to_string_lossy().into_owned());
         }
     }
+    // The extra files come after the inline code, as the editor says, so
+    // their rules win ties.
+    inject.extend(app.options.inject.iter().cloned());
 
     let icon = icon_for(paths, app);
     let config = config_json(app, os, &icon, &inject);

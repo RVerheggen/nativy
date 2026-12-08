@@ -32,6 +32,7 @@ export function createTauriBackend(): Backend {
     getCacheSize: () => invoke("get_cache_size"),
     clearBuildCache: () => invoke("clear_build_cache"),
     appDataPaths: (id) => invoke("app_data_paths", { id }),
+    appProblems: (id) => invoke("app_problems", { id }),
     resetAppData: (id) => invoke("reset_app_data", { id }),
     readIconPreview: (path) => invoke("read_icon_preview", { path }),
     iconUrl: (path) => convertFileSrc(path),

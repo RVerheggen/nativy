@@ -20,7 +20,7 @@ import { Badge, Button, Callout, Card, IconButton } from "../components/controls
 import { ConfirmDialog, DropdownMenu, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
 import { displayUrl, formatBytes, formatDuration, formatRelative } from "../lib/format";
-import { DEFAULT_OPTIONS, errorMessage, madeFromRuntime, type AppEntry, type OS } from "../lib/types";
+import { DEFAULT_OPTIONS, errorMessage, madeFromRuntime, type AppEntry, type AppProblems, type OS } from "../lib/types";
 import { OPTIONS, PLATFORM_LABEL, platformBadge } from "../lib/options";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
@@ -64,6 +64,7 @@ export function AppDetailsView({ id }: { id: string }) {
   const [resetPaths, setResetPaths] = useState<string[]>([]);
   const [resetting, setResetting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [problems, setProblems] = useState<AppProblems>({ error: null, warnings: [] });
   const logRef = useRef<HTMLPreElement>(null);
   const stickToBottom = useRef(true);
 
@@ -80,6 +81,17 @@ export function AppDetailsView({ id }: { id: string }) {
     if (!app || building) return;
     void backend.readBuildLog(app.id).then(setStoredLog).catch(() => setStoredLog(""));
     setCancelling(false);
+  }, [app?.id, app?.lastBuild?.finishedAt, building, backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Problems from the app's last start (apps made from the runtime): on
+  // open, after a build, and when Nativy comes back to the front, since the
+  // app may have been started in the meantime.
+  useEffect(() => {
+    if (!app || building) return;
+    const load = () => void backend.appProblems(app.id).then(setProblems).catch(() => {});
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
   }, [app?.id, app?.lastBuild?.finishedAt, building, backend]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const live = liveLogs[id];
@@ -288,11 +300,30 @@ export function AppDetailsView({ id }: { id: string }) {
                 ))}
               </div>
               {!binary && <p className="small muted" style={{ marginTop: 8 }}>No executable was kept, so Nativy cannot launch this build. Rebuild it.</p>}
-              {(os === "windows" || os === "macos") && (
+              {(os === "windows" || os === "macos") && !last?.runtime && (
                 <p className="small subtle" style={{ marginTop: 8 }}>
                   Builds are unsigned: {os === "windows" ? "SmartScreen" : "Gatekeeper"} warns the first time the installer or app is opened.
                 </p>
               )}
+            </Card>
+          )}
+          {(problems.error || problems.warnings.length > 0) && (
+            <Card title={problems.error ? "The app could not start" : "Problems at the app's last start"}>
+              <div className="stack stack--sm small">
+                {problems.error && <p className="selectable">{problems.error}</p>}
+                {problems.warnings.length > 0 && (
+                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                    {problems.warnings.map((w, i) => (
+                      <li key={i} className="selectable">
+                        {w}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="muted">
+                  {problems.error ? "Build the app again to repair it." : "Change the setting it names and build the app again."}
+                </p>
+              </div>
             </Card>
           )}
           {last && last.warnings.length > 0 && (

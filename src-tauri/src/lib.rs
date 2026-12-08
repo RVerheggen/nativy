@@ -53,6 +53,7 @@ pub fn run() {
             commands::get_cache_size,
             commands::clear_build_cache,
             commands::app_data_paths,
+            commands::app_problems,
             commands::reset_app_data,
             commands::read_icon_preview,
             commands::app_changelog,

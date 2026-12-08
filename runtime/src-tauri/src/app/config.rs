@@ -160,6 +160,10 @@ pub struct PakeConfig {
     /// Replaces the compiled custom.js when a runtime override supplies one.
     #[serde(skip)]
     pub runtime_custom_js: Option<String>,
+    /// Nativy: `nativy/custom.css`, applied at document start (see
+    /// `inject/custom_css.js`).
+    #[serde(skip)]
+    pub runtime_custom_css: Option<String>,
     /// The `extensions` folder of a runtime override when it holds an unpacked
     /// browser extension. macOS 15.4 and later and Windows load what is in it.
     #[serde(skip)]

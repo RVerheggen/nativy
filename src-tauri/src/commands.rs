@@ -400,6 +400,12 @@ pub fn app_data_paths(state: State<'_, AppState>, handle: AppHandle, id: String)
     Ok(appdata::existing_paths(&handle, &state.app(&id)?))
 }
 
+/// Problems from the last start of an app made from the runtime.
+#[tauri::command]
+pub fn app_problems(state: State<'_, AppState>, id: String) -> AppResult<crate::runtimeapp::Problems> {
+    Ok(crate::runtimeapp::problems(&state.app(&id)?))
+}
+
 #[tauri::command]
 pub fn reset_app_data(state: State<'_, AppState>, handle: AppHandle, id: String) -> AppResult<Vec<String>> {
     appdata::reset(&handle, &state.app(&id)?).map_err(|m| AppError::new("IO", m))

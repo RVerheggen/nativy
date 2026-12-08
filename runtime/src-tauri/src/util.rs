@@ -38,7 +38,13 @@ pub fn get_pake_config() -> (PakeConfig, Config) {
     #[cfg(not(feature = "runtime-template"))]
     let runtime_dir: Option<PathBuf> = None;
     match apply_runtime_override(pake_config, tauri_config, runtime_dir.as_deref()) {
-        Ok(configs) => configs,
+        Ok(configs) => {
+            // A new start, so last start's warnings no longer apply.
+            if let Some(dir) = &runtime_dir {
+                let _ = std::fs::remove_file(dir.join(WARNINGS_FILE));
+            }
+            configs
+        }
         Err(error) => {
             report_fatal(&error, runtime_dir.as_deref());
             std::process::exit(1);
@@ -54,6 +60,9 @@ const APP_FILE: &str = "app.json";
 const SCHEMA_VERSION: u64 = 1;
 /// Written next to `app.json` when the app cannot start, for Nativy to show.
 const ERROR_FILE: &str = "last-error.txt";
+/// Problems that did not stop the app, from its last start, for Nativy to
+/// show (see `report_warning`).
+const WARNINGS_FILE: &str = "last-warnings.txt";
 
 /// Nativy: `nativy/app.json`, the app's identity and the settings that differ
 /// from the runtime's defaults. Defaults are the compiled `pake.json`, so an
@@ -171,6 +180,8 @@ fn apply_runtime_override(
     }
 
     pake_config.runtime_custom_js = read_optional(&dir.join("custom.js"))?;
+    pake_config.runtime_custom_css = read_optional(&dir.join("custom.css"))?
+        .filter(|css| !css.trim().is_empty());
     if !pake_config.system_tray_path.is_empty()
         && Path::new(&pake_config.system_tray_path).is_relative()
     {
@@ -187,6 +198,30 @@ fn apply_runtime_override(
         tauri_config.version = Some(version);
     }
     Ok((pake_config, tauri_config))
+}
+
+/// Nativy: a problem that does not stop the app, such as an activation
+/// shortcut another program already holds. Pake only printed these, and a
+/// Windows app has no console. They go to `nativy/last-warnings.txt`, one
+/// per line, which Nativy shows on the app's page.
+pub fn report_warning(message: &str) {
+    eprintln!("[Nativy] {message}");
+    #[cfg(feature = "runtime-template")]
+    if let Some(dir) = env::current_exe().ok().and_then(|exe| runtime_dir_for_exe(&exe)) {
+        append_warning(&dir, message);
+    }
+}
+
+#[cfg_attr(not(feature = "runtime-template"), allow(dead_code))]
+fn append_warning(dir: &Path, message: &str) {
+    use std::io::Write;
+    if !dir.is_dir() {
+        return;
+    }
+    let line = message.replace(['\r', '\n'], " ");
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(WARNINGS_FILE)) {
+        let _ = writeln!(file, "{line}");
+    }
 }
 
 /// Nativy: an app that cannot start says why, instead of exiting silently
@@ -1030,6 +1065,7 @@ mod tests {
         let dir = runtime_dir(&[
             ("app.json", RUNTIME_APP),
             ("custom.js", "document.documentElement.dataset.probe = '1';"),
+            ("custom.css", "body { outline: 1px solid red; }"),
         ]);
         let (defaults, _) = compiled_configs();
         let (pake, tauri) = compiled_configs();
@@ -1048,6 +1084,7 @@ mod tests {
             pake.runtime_custom_js.as_deref(),
             Some("document.documentElement.dataset.probe = '1';")
         );
+        assert_eq!(pake.runtime_custom_css.as_deref(), Some("body { outline: 1px solid red; }"));
         assert!(pake.system_tray_path.is_empty());
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
@@ -1149,6 +1186,15 @@ mod tests {
         let dir = runtime_dir(&[("app.json", RUNTIME_APP)]);
         let (pake, tauri) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
         assert_eq!(data_dir_name(&pake, &tauri), "app.nativy.probe");
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn warnings_add_up_one_per_line() {
+        let dir = runtime_dir(&[]);
+        append_warning(&dir, "first");
+        append_warning(&dir, "second\nline");
+        assert_eq!(fs::read_to_string(dir.join(WARNINGS_FILE)).unwrap(), "first\nsecond line\n");
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 

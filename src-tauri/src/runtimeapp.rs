@@ -654,6 +654,21 @@ mod tests {
         println!("{out}");
     }
 
+    /// Removes what `e2e_runtime_app` made: folder, shortcut, uninstall entry.
+    #[test]
+    #[ignore = "part of scripts/e2e-runtime.mjs"]
+    fn e2e_runtime_app_removed() {
+        let root = PathBuf::from(std::env::var("NATIVY_E2E_DIR").expect("set NATIVY_E2E_DIR"));
+        let made: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("app.json")).unwrap()).unwrap();
+        let places = Places { programs: root.join("Programs"), start_menu: root.join("Start Menu") };
+        let mut a = app();
+        a.name = "Nativy E2E".into();
+        a.identifier = made["identifier"].as_str().unwrap().into();
+        remove(&a, &places).unwrap();
+        assert!(!places.app_dir(&a).exists());
+    }
+
     #[test]
     fn a_taken_shortcut_name_gets_a_suffix() {
         let dir = std::env::temp_dir().join(format!("nativy-shortcut-{}", std::process::id()));

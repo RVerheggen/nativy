@@ -28,7 +28,8 @@ Built, and passing unit tests and clippy on both crates:
 0. ~~Merge Pake V3.22.0~~ **Done 2026-12-08** (see `runtime/UPSTREAM.md`). The IPC grant now stops at a public suffix. Tests and clippy pass, apart from the three `invoke.rs` tests that fail on this PC only. **Not yet checked in a real app:** the owner asked not to open app windows until they say so (they take focus). Do that check together with step 1.
    - Follow-up: the runtime can now serve local-file apps from `nativy/site` (upstream's `local_site.rs`). Nativy still sends Local apps to pake-cli (`runtimeapp::pake_cli_reason`); make it copy the files into `nativy/site` instead (decision 8).
 1. **Finish `scripts/e2e-runtime.mjs` (written, never run).**
-   - It calls the ignored test `e2e_runtime_app_removed`, which **doesn't exist yet**. Add it to `src-tauri/src/runtimeapp.rs`: read `NATIVY_E2E_DIR/app.json` and call `remove()`. Without it, the app's registry entry and folder stay after a run.
+   - The ignored test `e2e_runtime_app_removed` it calls now exists (`src-tauri/src/runtimeapp.rs`).
+   - It opens an app window, which takes focus: **ask the owner before running it.**
    - Run it locally:
      1. `npm run runtime:build`
      2. `node scripts/e2e-runtime.mjs`

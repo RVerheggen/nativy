@@ -318,6 +318,8 @@ pub fn run_app() {
             context.config_mut().product_name = Some(name.clone());
             context.package_info_mut().name = name.clone();
         }
+        // Nativy: the app's own version, from nativy/app.json.
+        context.config_mut().version = tauri_config.version.clone();
     }
     let tauri_app = tauri::Builder::default();
     #[cfg(target_os = "macos")]

@@ -1,7 +1,7 @@
 //! Browser extensions for a runtime app, on macOS 15.4 and later and on
 //! Windows. Linux has none: WebKitGTK does not run WebExtensions.
 //!
-//! Nothing here runs unless `pake-runtime/extensions` holds an unpacked
+//! Nothing here runs unless `nativy/extensions` holds an unpacked
 //! extension; an app without that folder builds its webviews as before.
 
 use std::path::{Path, PathBuf};

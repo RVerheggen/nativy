@@ -53,7 +53,7 @@ fn app_menu(app: &AppHandle<Wry>) -> tauri::Result<Submenu<Wry>> {
     let app_menu = Submenu::new(app, &name, true)?;
     let about_metadata = AboutMetadata {
         name: Some(name.clone()),
-        version: Some(app.package_info().version.to_string()),
+        version: app.config().version.clone(),
         credits: Some(crate::util::CREDITS.into()),
         license: Some("GPL-3.0-or-later".into()),
         website: Some(crate::util::SOURCE_URL.into()),

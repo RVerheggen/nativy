@@ -29,8 +29,8 @@ pub fn get_pake_config() -> (PakeConfig, Config) {
     let tauri_config: Config = serde_json::from_str(include_str!("../tauri.conf.json"))
         .expect("Failed to parse tauri config");
 
-    // Only the prebuilt template reads a runtime override; CLI-built apps keep
-    // their compiled configuration even if a pake-runtime folder appears.
+    // Only the prebuilt template reads a runtime folder; CLI-built apps keep
+    // their compiled configuration even if a nativy folder appears.
     #[cfg(feature = "runtime-template")]
     let runtime_dir = env::current_exe()
         .ok()
@@ -40,24 +40,39 @@ pub fn get_pake_config() -> (PakeConfig, Config) {
     match apply_runtime_override(pake_config, tauri_config, runtime_dir.as_deref()) {
         Ok(configs) => configs,
         Err(error) => {
-            eprintln!("[Pake] Invalid runtime configuration: {error}");
+            report_fatal(&error, runtime_dir.as_deref());
             std::process::exit(1);
         }
     }
 }
 
-const RUNTIME_DIR: &str = "pake-runtime";
+/// Nativy: an app's settings live in `nativy/app.json` (see `RuntimeApp`).
+const RUNTIME_DIR: &str = "nativy";
+const APP_FILE: &str = "app.json";
+/// The newest `app.json` layout this runtime reads. Nativy writes the
+/// version it targets; an app from a newer Nativy is refused, not misread.
+const SCHEMA_VERSION: u64 = 1;
+/// Written next to `app.json` when the app cannot start, for Nativy to show.
+const ERROR_FILE: &str = "last-error.txt";
 
-/// App identity supplied next to a runtime `pake.json`.
+/// Nativy: `nativy/app.json`, the app's identity and the settings that differ
+/// from the runtime's defaults. Defaults are the compiled `pake.json`, so an
+/// app lists only what it changes. `config` uses `pake.json`'s keys; each
+/// entry of `config.windows` is merged over the default window.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RuntimeApp {
+    schema_version: u64,
     identifier: String,
-    product_name: String,
+    name: String,
+    #[serde(default)]
+    version: Option<String>,
+    #[serde(default)]
+    config: serde_json::Map<String, serde_json::Value>,
 }
 
-/// macOS keeps overrides in `Contents/Resources/pake-runtime`; other platforms
-/// use `pake-runtime` next to the executable.
+/// macOS keeps the app's folder in `Contents/Resources/nativy`; other
+/// platforms use `nativy` next to the executable.
 #[cfg_attr(not(feature = "runtime-template"), allow(dead_code))]
 fn runtime_dir_for_exe(exe: &Path) -> Option<PathBuf> {
     let exe_dir = exe.parent()?;
@@ -76,36 +91,48 @@ fn read_optional(path: &Path) -> Result<Option<String>, String> {
     }
 }
 
-/// Without `pake-runtime/pake.json` the compiled configuration is returned
-/// unchanged. When it exists, `app.json` is required and both must parse.
+/// Merge `patch` into `base`: objects key by key, everything else replaced.
+fn merge(base: &mut serde_json::Value, patch: serde_json::Value) {
+    match (base, patch) {
+        (serde_json::Value::Object(base), serde_json::Value::Object(patch)) => {
+            for (key, value) in patch {
+                match base.get_mut(&key) {
+                    Some(slot) => merge(slot, value),
+                    None => {
+                        base.insert(key, value);
+                    }
+                }
+            }
+        }
+        (base, patch) => *base = patch,
+    }
+}
+
+/// Without a runtime folder (a build without `runtime-template`) the compiled
+/// configuration is returned unchanged. With one, `nativy/app.json` is
+/// required: the runtime on its own is not an app.
 fn apply_runtime_override(
-    mut pake_config: PakeConfig,
+    pake_config: PakeConfig,
     mut tauri_config: Config,
     runtime_dir: Option<&Path>,
 ) -> Result<(PakeConfig, Config), String> {
     let Some(dir) = runtime_dir else {
         return Ok((pake_config, tauri_config));
     };
-    let pake_path = dir.join("pake.json");
-    let Some(pake_json) = read_optional(&pake_path)? else {
-        return Ok((pake_config, tauri_config));
-    };
-    let app_path = dir.join("app.json");
+    let app_path = dir.join(APP_FILE);
     let app_json =
         read_optional(&app_path)?.ok_or_else(|| format!("{} is missing", app_path.display()))?;
-
-    pake_config = serde_json::from_str(&pake_json)
-        .map_err(|error| format!("cannot parse {}: {error}", pake_path.display()))?;
-    if pake_config.windows.is_empty() {
-        return Err(format!("{} defines no windows", pake_path.display()));
-    }
-    let app: RuntimeApp = serde_json::from_str(&app_json)
-        .map_err(|error| format!("cannot parse {}: {error}", app_path.display()))?;
-    if app.identifier.trim().is_empty() || app.product_name.trim().is_empty() {
+    let mut app: RuntimeApp = serde_json::from_str(&app_json)
+        .map_err(|error| format!("cannot read {}: {error}", app_path.display()))?;
+    if app.schema_version == 0 || app.schema_version > SCHEMA_VERSION {
         return Err(format!(
-            "{} needs a non-empty identifier and productName",
-            app_path.display()
+            "{} has settings version {}, and this runtime reads up to {SCHEMA_VERSION}. Update Nativy, then update the app",
+            app_path.display(),
+            app.schema_version
         ));
+    }
+    if app.identifier.trim().is_empty() || app.name.trim().is_empty() {
+        return Err(format!("{} needs an identifier and a name", app_path.display()));
     }
     // The identifier names per-app folders and the Windows AppUserModelID.
     if !is_valid_identifier(&app.identifier) {
@@ -114,6 +141,33 @@ fn apply_runtime_override(
             app_path.display(),
             app.identifier
         ));
+    }
+
+    // Defaults first, then the app's settings over them. Windows merge one
+    // by one over the default window, so an app lists only what differs.
+    let mut config = serde_json::to_value(&pake_config).map_err(|error| error.to_string())?;
+    let default_window = config["windows"][0].clone();
+    if let Some(windows) = app.config.remove("windows") {
+        let serde_json::Value::Array(windows) = windows else {
+            return Err(format!("{}: config.windows must be a list", app_path.display()));
+        };
+        config["windows"] = windows
+            .into_iter()
+            .map(|window| {
+                let mut merged = default_window.clone();
+                merge(&mut merged, window);
+                merged
+            })
+            .collect();
+    }
+    merge(&mut config, serde_json::Value::Object(app.config));
+    let mut pake_config: PakeConfig =
+        serde_json::from_value(config).map_err(|error| format!("{}: {error}", app_path.display()))?;
+    if pake_config.windows.is_empty() {
+        return Err(format!("{} defines no windows", app_path.display()));
+    }
+    if pake_config.windows.iter().any(|window| window.url.trim().is_empty()) {
+        return Err(format!("{} has no address to open", app_path.display()));
     }
 
     pake_config.runtime_custom_js = read_optional(&dir.join("custom.js"))?;
@@ -128,11 +182,40 @@ fn apply_runtime_override(
     pake_config.runtime_extensions = runtime_extensions(dir);
     pake_config.runtime_app = true;
     tauri_config.identifier = app.identifier;
-    tauri_config.product_name = Some(app.product_name);
+    tauri_config.product_name = Some(app.name);
+    if let Some(version) = app.version.filter(|v| !v.trim().is_empty()) {
+        tauri_config.version = Some(version);
+    }
     Ok((pake_config, tauri_config))
 }
 
-/// `pake-runtime/extensions` when at least one folder in it has a manifest.
+/// Nativy: an app that cannot start says why, instead of exiting silently
+/// (a Windows app has no console). The reason also goes to
+/// `nativy/last-error.txt` for Nativy to show.
+fn report_fatal(error: &str, runtime_dir: Option<&Path>) {
+    eprintln!("[Nativy] This app cannot start: {error}");
+    if let Some(dir) = runtime_dir {
+        if dir.is_dir() {
+            let _ = std::fs::write(dir.join(ERROR_FILE), format!("{error}\n"));
+        }
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+        let wide =
+            |text: &str| text.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let text = wide(&format!(
+            "This app cannot start.\n\n{error}.\n\nOpen Nativy to update or re-create it."
+        ));
+        let caption = wide("Nativy app");
+        // SAFETY: both buffers are NUL-terminated UTF-16 and outlive the call.
+        unsafe {
+            MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), MB_OK | MB_ICONERROR);
+        }
+    }
+}
+
+/// `nativy/extensions` when at least one folder in it has a manifest.
 /// Linux has no browser extensions in WebKitGTK, so it never reports one.
 fn runtime_extensions(dir: &Path) -> Option<PathBuf> {
     if cfg!(target_os = "linux") {
@@ -903,98 +986,104 @@ mod tests {
         dir
     }
 
-    const RUNTIME_APP: &str = r#"{"identifier":"com.pake.a1b2c3","productName":"Runtime Probe"}"#;
+    const RUNTIME_APP: &str = r#"{"schemaVersion":1,"identifier":"app.nativy.probe","name":"Runtime Probe","version":"2.3.4","config":{"windows":[{"url":"https://example.com/app"}]}}"#;
 
     #[cfg(target_os = "macos")]
     #[test]
     fn runtime_dir_lives_in_bundle_resources_on_macos() {
         assert_eq!(
-            runtime_dir_for_exe(Path::new("/Applications/Probe.app/Contents/MacOS/pake")),
-            Some(PathBuf::from(
-                "/Applications/Probe.app/Contents/Resources/pake-runtime"
-            ))
+            runtime_dir_for_exe(Path::new("/Applications/Probe.app/Contents/MacOS/probe")),
+            Some(PathBuf::from("/Applications/Probe.app/Contents/Resources/nativy"))
         );
     }
 
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn runtime_dir_lives_next_to_executable() {
-        let exe = temp_path("pake");
-        assert_eq!(
-            runtime_dir_for_exe(&exe),
-            Some(exe.parent().unwrap().join("pake-runtime"))
-        );
+        let exe = temp_path("probe");
+        assert_eq!(runtime_dir_for_exe(&exe), Some(exe.parent().unwrap().join("nativy")));
     }
 
     #[test]
-    fn absent_runtime_override_keeps_compiled_configs() {
+    fn without_a_runtime_folder_the_compiled_configs_stay() {
         let (pake, tauri) = compiled_configs();
         let expected = snapshot(&pake, &tauri);
-
         let (pake, tauri) = apply_runtime_override(pake, tauri, None).unwrap();
         assert!(!pake.runtime_app);
         assert_eq!(snapshot(&pake, &tauri), expected);
+    }
 
-        // A directory without pake.json is not a runtime app, even with app.json.
-        let dir = runtime_dir(&[("app.json", RUNTIME_APP), ("custom.js", "x")]);
-        let (pake, tauri) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
-        assert!(!pake.runtime_app);
-        assert!(pake.runtime_custom_js.is_none());
-        assert_eq!(snapshot(&pake, &tauri), expected);
-
-        let missing = dir.join("missing");
-        let (pake, tauri) = apply_runtime_override(pake, tauri, Some(&missing)).unwrap();
-        assert!(!pake.runtime_app);
-        assert_eq!(snapshot(&pake, &tauri), expected);
+    #[test]
+    fn the_runtime_alone_is_not_an_app() {
+        // A folder without app.json, or no folder at all next to the exe.
+        let dir = runtime_dir(&[("custom.js", "x")]);
+        for path in [dir.clone(), dir.join("missing")] {
+            let (pake, tauri) = compiled_configs();
+            let error = apply_runtime_override(pake, tauri, Some(&path)).err().unwrap();
+            assert!(error.contains("app.json is missing"), "{error}");
+        }
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 
     #[test]
-    fn runtime_override_replaces_config_identity_script_and_tray() {
-        let mut runtime: serde_json::Value =
-            serde_json::from_str(include_str!("../pake.json")).unwrap();
-        runtime["windows"][0]["url"] = "https://example.com/app".into();
-        runtime["system_tray_path"] = "tray.png".into();
-        // Optional fields fall back to their serde defaults.
-        for key in ["password_autosave", "new_window", "enable_find"] {
-            runtime["windows"][0].as_object_mut().unwrap().remove(key);
-        }
-        runtime.as_object_mut().unwrap().remove("download_dir");
+    fn app_settings_merge_over_the_defaults() {
         let dir = runtime_dir(&[
-            ("pake.json", &runtime.to_string()),
             ("app.json", RUNTIME_APP),
             ("custom.js", "document.documentElement.dataset.probe = '1';"),
         ]);
-
+        let (defaults, _) = compiled_configs();
         let (pake, tauri) = compiled_configs();
         let (pake, tauri) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
         assert!(pake.runtime_app);
-        assert_eq!(tauri.identifier, "com.pake.a1b2c3");
+        assert_eq!(tauri.identifier, "app.nativy.probe");
         assert_eq!(tauri.product_name.as_deref(), Some("Runtime Probe"));
+        assert_eq!(tauri.version.as_deref(), Some("2.3.4"));
+        // Only the address was given; everything else is the default window.
+        assert_eq!(pake.windows.len(), 1);
         assert_eq!(pake.windows[0].url, "https://example.com/app");
-        assert_eq!(pake.windows[0].zoom, 100);
-        assert!(!pake.windows[0].enable_find);
-        assert!(pake.download_dir.is_empty());
+        assert_eq!(pake.windows[0].width, defaults.windows[0].width);
+        assert_eq!(pake.windows[0].hide_on_close, defaults.windows[0].hide_on_close);
+        assert_eq!(pake.user_agent.get(), defaults.user_agent.get());
         assert_eq!(
             pake.runtime_custom_js.as_deref(),
             Some("document.documentElement.dataset.probe = '1';")
         );
-        assert_eq!(PathBuf::from(&pake.system_tray_path), dir.join("tray.png"));
+        assert!(pake.system_tray_path.is_empty());
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
 
-        // Absolute tray paths and a missing custom.js stay as written.
-        let absolute = dir.join("elsewhere.png");
-        runtime["system_tray_path"] = absolute.to_string_lossy().into_owned().into();
-        fs::write(dir.join("pake.json"), runtime.to_string()).unwrap();
-        fs::remove_file(dir.join("custom.js")).unwrap();
+    #[test]
+    fn nested_settings_merge_key_by_key() {
+        let app = r#"{"schemaVersion":1,"identifier":"app.nativy.probe","name":"Probe","config":{
+            "windows":[{"url":"https://a.example/","width":900,"zoom":120}],
+            "user_agent":{"windows":"Probe/1.0"},
+            "system_tray":{"windows":false},
+            "system_tray_path":"tray.png",
+            "content_blocking":["ads"],
+            "launch_at_login":true}}"#;
+        let dir = runtime_dir(&[("app.json", app)]);
+        let (defaults, _) = compiled_configs();
         let (pake, tauri) = compiled_configs();
-        let (pake, _) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
-        assert_eq!(PathBuf::from(&pake.system_tray_path), absolute);
-        assert!(pake.runtime_custom_js.is_none());
-        // No extensions folder, or one without a manifest in it, changes nothing.
-        assert!(pake.runtime_extensions.is_none());
+        let (pake, tauri) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
+        assert_eq!(pake.windows[0].width, 900.0);
+        assert_eq!(pake.windows[0].zoom, 120);
+        assert_eq!(pake.user_agent.windows, "Probe/1.0");
+        assert_eq!(pake.user_agent.macos, defaults.user_agent.macos);
+        assert!(!pake.system_tray.windows);
+        assert_eq!(pake.system_tray.linux, defaults.system_tray.linux);
+        assert_eq!(PathBuf::from(&pake.system_tray_path), dir.join("tray.png"));
+        assert_eq!(pake.content_blocking, vec!["ads".to_string()]);
+        assert!(pake.launch_at_login);
+        // No version given: the runtime's own stays.
+        assert_eq!(tauri.version.as_deref(), Some("0.1.0"));
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn extensions_need_a_manifest() {
+        let dir = runtime_dir(&[("app.json", RUNTIME_APP)]);
         fs::create_dir_all(dir.join("extensions/empty")).unwrap();
         assert!(runtime_extensions(&dir).is_none());
-
         fs::create_dir_all(dir.join("extensions/dark-reader")).unwrap();
         fs::write(dir.join("extensions/dark-reader/manifest.json"), "{}").unwrap();
         let (pake, tauri) = compiled_configs();
@@ -1008,46 +1097,42 @@ mod tests {
     }
 
     #[test]
-    fn invalid_runtime_override_is_an_error() {
-        let pake_json = include_str!("../pake.json");
-        for files in [
-            vec![("pake.json", pake_json)],
-            vec![("pake.json", "{"), ("app.json", RUNTIME_APP)],
-            vec![
-                ("pake.json", r#"{"windows":[]}"#),
-                ("app.json", RUNTIME_APP),
-            ],
-            vec![
-                ("pake.json", pake_json),
-                ("app.json", r#"{"identifier":"x"}"#),
-            ],
-            vec![
-                ("pake.json", pake_json),
-                ("app.json", r#"{"identifier":" ","productName":"Probe"}"#),
-            ],
-            vec![
-                ("pake.json", pake_json),
-                (
-                    "app.json",
-                    r#"{"identifier":"com.pake/../x","productName":"Probe"}"#,
-                ),
-            ],
-            vec![
-                ("pake.json", pake_json),
-                (
-                    "app.json",
-                    r#"{"identifier":"com pake","productName":"Probe"}"#,
-                ),
-            ],
+    fn invalid_app_settings_are_errors() {
+        let with = |body: &str| format!(r#"{{"schemaVersion":1,"identifier":"app.nativy.probe","name":"Probe",{body}}}"#);
+        for (app, expected) in [
+            ("{".to_string(), "cannot read"),
+            (r#"{"identifier":"app.nativy.probe","name":"Probe"}"#.to_string(), "schemaVersion"),
+            (RUNTIME_APP.replace(r#""schemaVersion":1"#, r#""schemaVersion":2"#), "Update Nativy"),
+            (RUNTIME_APP.replace(r#""schemaVersion":1"#, r#""schemaVersion":0"#), "settings version 0"),
+            (RUNTIME_APP.replace("app.nativy.probe", " "), "identifier and a name"),
+            (RUNTIME_APP.replace("app.nativy.probe", "app/../x"), "invalid identifier"),
+            (RUNTIME_APP.replace("Runtime Probe", ""), "identifier and a name"),
+            (with(r#""config":{}"#), "no address"),
+            (with(r#""config":{"windows":[]}"#), "no windows"),
+            (with(r#""config":{"windows":{"url":"x"}}"#), "must be a list"),
+            (with(r#""config":{"windows":[{"url":"https://a.example/","width":"wide"}]}"#), "invalid type"),
         ] {
-            let dir = runtime_dir(&files);
+            let dir = runtime_dir(&[("app.json", &app)]);
             let (pake, tauri) = compiled_configs();
+            let error = apply_runtime_override(pake, tauri, Some(&dir)).err();
             assert!(
-                apply_runtime_override(pake, tauri, Some(&dir)).is_err(),
-                "expected an error for {files:?}"
+                error.as_deref().is_some_and(|e| e.contains(expected)),
+                "{app}: expected {expected:?}, got {error:?}"
             );
             fs::remove_dir_all(dir.parent().unwrap()).unwrap();
         }
+    }
+
+    #[test]
+    fn a_failed_start_leaves_its_reason() {
+        let dir = runtime_dir(&[]);
+        let error = "the probe failed";
+        // Not on Windows: the message box would wait for a click.
+        if !cfg!(windows) {
+            report_fatal(error, Some(&dir));
+            assert_eq!(fs::read_to_string(dir.join(ERROR_FILE)).unwrap(), "the probe failed\n");
+        }
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 
     #[test]
@@ -1061,12 +1146,9 @@ mod tests {
         nameless.product_name = None;
         assert_eq!(data_dir_name(&pake, &nameless), "pake");
 
-        let dir = runtime_dir(&[
-            ("pake.json", include_str!("../pake.json")),
-            ("app.json", RUNTIME_APP),
-        ]);
+        let dir = runtime_dir(&[("app.json", RUNTIME_APP)]);
         let (pake, tauri) = apply_runtime_override(pake, tauri, Some(&dir)).unwrap();
-        assert_eq!(data_dir_name(&pake, &tauri), "com.pake.a1b2c3");
+        assert_eq!(data_dir_name(&pake, &tauri), "app.nativy.probe");
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 

@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run runtime:build && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -47,7 +47,10 @@
     "targets": "all",
     "category": "DeveloperTool",
     "shortDescription": "From web to native.",
-    "longDescription": "Nativy turns websites into standalone desktop applications. It builds them with the open-source pake-cli.",
+    "longDescription": "Nativy turns websites into standalone desktop applications, using its own runtime based on the open-source Pake.",
+    "resources": {
+      "resources/runtime/*": "runtime/"
+    },
     "copyright": "Nativy contributors",
     "publisher": "Nativy",
     "homepage": "https://github.com/RVerheggen/nativy",

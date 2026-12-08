@@ -16,6 +16,7 @@
     "tauri": "tauri",
     "app:dev": "tauri dev",
     "app:build": "tauri build",
+    "runtime:build": "node scripts/build-runtime.mjs",
     "icons": "tauri icon branding/final/nativy-app-icon.svg -o src-tauri/icons && node -e \"for (const d of ['android','ios']) require('fs').rmSync('src-tauri/icons/'+d,{recursive:true,force:true})\" && python scripts/windows-icon.py",
     "brand": "node branding/scripts/build-branding.mjs"
   },

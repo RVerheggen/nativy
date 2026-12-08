@@ -3,6 +3,9 @@ node_modules/
 src-tauri/target/
 src-tauri/gen/
 runtime/src-tauri/gen/
+# Built by npm run runtime:build; only the README is committed.
+src-tauri/resources/runtime/*
+!src-tauri/resources/runtime/README.md
 *.log
 .DS_Store
 Thumbs.db

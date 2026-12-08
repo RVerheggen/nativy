@@ -25,6 +25,7 @@ Built, and passing unit tests and clippy on both crates:
    - `BuildRecord.runtime` hides the SmartScreen note for runtime apps.
 
 ## Next, in order
+0. **Merge Pake V3.22.0 into `runtime/` first** (if the owner agrees; see `REWRITE_PLAN.md` §11, "Upstream review"). It brings the Windows dark-mode fix (#1458), `cookie` 0.18.3 (a security fix), `local_site.rs` for local-file apps, and others. While merging, add the Public Suffix List check (`psl`) to our IPC grant, so an address like `www.github.io` can't grant every `github.io` site. Then update `runtime/UPSTREAM.md` and `NOTICE.md`.
 1. **Finish `scripts/e2e-runtime.mjs` (written, never run).**
    - It calls the ignored test `e2e_runtime_app_removed`, which **doesn't exist yet**. Add it to `src-tauri/src/runtimeapp.rs`: read `NATIVY_E2E_DIR/app.json` and call `remove()`. Without it, the app's registry entry and folder stay after a run.
    - Run it locally:

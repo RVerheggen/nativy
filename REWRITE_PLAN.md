@@ -306,6 +306,30 @@ Each phase ends in something that can be tried. Windows comes first because it i
 - Keep the fork's changes in a few clearly marked places (config loading, identity, IPC grant, saved state, script injection), so upstream merges stay small.
 - New quirks still go into FEATURE_AUDIT §13 (see the project memory on Pake quirks).
 
+### Upstream review, 2026-12-08
+
+Pake released **V3.22.0** on 2026-12-07, two weeks after our V3.21.0 base. It has 59 commits, 41 files in `src-tauri/` and about 6,000 changed lines. Since then there are only Docker changes. No pull requests are open. Pake's own defect log is `docs/incidents.md` (I-1 to I-32), with the fix and the test for each.
+
+**Take into the fork** (merge V3.22.0 before phase 2 goes further, while our changes are still few):
+- **#1458, dark mode stuck on Windows** (`d413602`, `theme_refresh.js`). A page that marks dark mode with a class stays dark after Windows goes back to light.
+- **`cookie` 0.18.3** (#1453, a security advisory). The runtime's lock has 0.18.2; Nativy's own lock already has 0.18.3.
+- **`local_site.rs`** (`d98261b`, `fbba237`, `b2e4e83`): serves a runtime app's own pages from `pake-runtime/site`. This is section 4.3's local-file apps, already written upstream; with it, local apps no longer need pake-cli (decision 8).
+- **Sign-in popups kept on screen** (`1a09719`, I-29); **downloads through an unusable proxy fall back to direct** (`bf472da`, `c454d93`, I-28).
+- **Windows ARM64** (#1450) for the runtime's CI build.
+- New template features for phase 6: native app menus, steady unread badges, tray-anchored popover windows (macOS and Windows), macOS Back/Forward title-bar buttons.
+
+**Compare with our own change:**
+- **#1457, apex and `www.`** (`c9e72c7`, I-31). Pake now grants `example.com` and `www.example.com` together, checked against the Public Suffix List (`psl` crate, ICANN section only). It still excludes other subdomains on purpose, sign-in subdomains included. Our fork grants the site and every subdomain (decision 7), which also covers twitch.tv's sign-in subdomains. But with no suffix check it has a hole: an address like `www.github.io` or `www.co.uk` would grant every site under that suffix. **To fix when merging:** take upstream's `psl` check, and refuse to strip `www.` or widen to subdomains when the rest is a public suffix (ICANN or private). Keep or drop the subdomain grant per decision 7.
+
+**Checked, nothing to do:**
+- I-24 (ad-block CSS threw at document creation on Windows): our `custom_css.js` runs at that moment too, but it does nothing until there is a root element, and tries again at `DOMContentLoaded`. The e2e check covers it.
+- I-25 and I-26 are fixed in our base already.
+- The two open issues: #1456 is a macOS layout report for X; #1448 is a Windows build failure from missing Visual Studio C++ tools, which the runtime removes.
+
+**Keeping up costs more than section 12 assumed:** two weeks gave 6,000 lines. Merge each release within days, while the diff is small.
+
+**Pake now sells "Pake App"** (pake.run): a closed desktop app that makes apps from a gallery or any URL on Mac, Windows and Linux, with no Node or Rust, plus ad blocking and app updates. That is close to what Nativy becomes after this rewrite. Nativy stays free and open source; worth stating in the README.
+
 ## 12. Risks
 
 | Risk | Impact | Mitigation |

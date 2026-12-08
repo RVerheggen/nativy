@@ -19,7 +19,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -189,9 +189,34 @@ async function launch(app, port) {
     stdio: "ignore",
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
   });
-  const cdp = (app.cdp = await connect(port));
+  let exited = null;
+  app.process.on("exit", (code) => (exited = code));
+  let cdp;
+  try {
+    cdp = app.cdp = await connect(port);
+  } catch (error) {
+    throw new Error(`${error.message}. ${diagnose(app, exited)}`);
+  }
   const run = (expression) => cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }).then((r) => r.result?.value);
   return { cdp, run };
+}
+
+// Why an app never showed its page: an exit, a start-up error (the runtime
+// also shows it in a message box, which waits), or the windows it has.
+function diagnose(app, exited) {
+  const lines = [exited === null ? "The app is still running." : `The app exited with code ${exited}.`];
+  for (const file of ["last-error.txt", "last-warnings.txt"]) {
+    try {
+      lines.push(`${file}: ${readFileSync(join(dirname(app.exe), "nativy", file), "utf8").trim()}`);
+    } catch (_) {}
+  }
+  const tasks = spawnSync("tasklist", ["/v", "/fo", "csv", "/fi", `IMAGENAME eq ${basename(app.exe)}`], { encoding: "utf8" });
+  const rows = (out) => out.trim().split(/\r?\n/).slice(1);
+  const titles = rows(tasks.stdout).map((row) => row.split('","').pop()?.replace(/"\s*$/, ""));
+  lines.push(`Its windows: ${titles.join("; ") || "none"}`);
+  const webviews = spawnSync("tasklist", ["/fo", "csv", "/fi", "IMAGENAME eq msedgewebview2.exe"], { encoding: "utf8" });
+  lines.push(`WebView2 processes: ${rows(webviews.stdout).filter((row) => row.startsWith('"')).length}`);
+  return lines.join(" ");
 }
 
 async function stop(app) {
@@ -246,7 +271,7 @@ async function connect(port) {
     const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
     target = targets.find((t) => t.type === "page" && t.url.startsWith("http"));
     return target;
-  }, "the app's DevTools port");
+  }, "the app's DevTools port", 60);
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r, j) => {
     ws.addEventListener("open", r, { once: true });

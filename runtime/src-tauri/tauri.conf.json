@@ -1,11 +1,11 @@
 {
-  "productName": "Weekly",
-  "identifier": "com.pake.weekly",
-  "version": "3.21.0",
+  "productName": "Nativy App",
+  "identifier": "app.nativy.runtime",
+  "version": "0.1.0",
   "app": {
     "withGlobalTauri": false,
     "trayIcon": {
-      "iconPath": "png/weekly_512.png",
+      "iconPath": "icons/icon.png",
       "iconAsTemplate": false,
       "id": "pake-tray"
     },

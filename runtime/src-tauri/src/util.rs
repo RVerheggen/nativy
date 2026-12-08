@@ -4,6 +4,14 @@ use std::env;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Config, Manager, WebviewWindow};
 
+/// Nativy: where this runtime's source is, as GPL-3.0 asks, and the credit
+/// shown in an app's About window (the macOS app menu).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const SOURCE_URL: &str = "https://github.com/RVerheggen/nativy";
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const CREDITS: &str =
+    "Made with Nativy. Based on Pake by tw93 and contributors (GPL-3.0); not endorsed by them.";
+
 pub fn get_pake_config() -> (PakeConfig, Config) {
     #[cfg(feature = "cli-build")]
     let pake_config: PakeConfig = serde_json::from_str(include_str!("../.pake/pake.json"))

@@ -16,8 +16,9 @@ pub fn set_app_menu(
     enable_find: bool,
     extensions: &[crate::app::extensions::Installed],
 ) -> tauri::Result<()> {
-    let pake_version = env!("CARGO_PKG_VERSION");
-    let pake_menu_item_title = format!("Built with Pake V{}", pake_version);
+    // Nativy: the app's own name, and a factual credit instead of Pake's
+    // name and link (Pake's trademark rules; runtime/NOTICE.md).
+    let help_item_title = format!("Made with Nativy (runtime {})", env!("CARGO_PKG_VERSION"));
 
     let window_submenu = window_menu(app)?;
 
@@ -36,7 +37,7 @@ pub fn set_app_menu(
         menu.append(&extensions_menu(app, extensions)?)?;
     }
     menu.append(&window_submenu)?;
-    menu.append(&help_menu(app, &pake_menu_item_title)?)?;
+    menu.append(&help_menu(app, &help_item_title)?)?;
 
     app.set_menu(menu)?;
 
@@ -48,11 +49,20 @@ pub fn set_app_menu(
 }
 
 fn app_menu(app: &AppHandle<Wry>) -> tauri::Result<Submenu<Wry>> {
-    let app_menu = Submenu::new(app, "Pake", true)?;
-    let about_metadata = AboutMetadata::default();
+    let name = app.package_info().name.clone();
+    let app_menu = Submenu::new(app, &name, true)?;
+    let about_metadata = AboutMetadata {
+        name: Some(name.clone()),
+        version: Some(app.package_info().version.to_string()),
+        credits: Some(crate::util::CREDITS.into()),
+        license: Some("GPL-3.0-or-later".into()),
+        website: Some(crate::util::SOURCE_URL.into()),
+        website_label: Some("Source code".into()),
+        ..Default::default()
+    };
     app_menu.append(&PredefinedMenuItem::about(
         app,
-        Some("Pake"),
+        Some(&format!("About {name}")),
         Some(about_metadata),
     )?)?;
     app_menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -251,7 +261,7 @@ fn window_menu(app: &AppHandle<Wry>) -> tauri::Result<Submenu<Wry>> {
 
 fn help_menu(app: &AppHandle<Wry>, title: &str) -> tauri::Result<Submenu<Wry>> {
     let help_menu = Submenu::new(app, "Help", true)?;
-    let github_item = MenuItem::with_id(app, "pake_github_link", title, true, None::<&str>)?;
+    let github_item = MenuItem::with_id(app, "nativy_source_link", title, true, None::<&str>)?;
     help_menu.append(&github_item)?;
     Ok(help_menu)
 }
@@ -286,10 +296,8 @@ pub fn handle_menu_click(app_handle: &AppHandle, id: &str) {
         "new_window" => {
             open_additional_window_safe(app_handle);
         }
-        "pake_github_link" => {
-            let _ = app_handle
-                .opener()
-                .open_url("https://github.com/tw93/Pake", None::<&str>);
+        "nativy_source_link" => {
+            let _ = app_handle.opener().open_url(crate::util::SOURCE_URL, None::<&str>);
         }
         "reload" => {
             if let Some(window) = focused_webview_window(app_handle) {

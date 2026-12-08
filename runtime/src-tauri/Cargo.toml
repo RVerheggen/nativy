@@ -1,10 +1,11 @@
 [package]
-name = "pake"
-version = "3.21.0"
-description = "🤱🏻 Turn any webpage into a desktop app with Rust."
-authors = ["Tw93"]
+# Nativy's runtime: a modified Pake (see ../UPSTREAM.md and ../NOTICE.md).
+name = "nativy-runtime"
+version = "0.1.0"
+description = "The runtime of the desktop apps Nativy makes; based on Pake's."
+authors = ["Tw93 and the Pake contributors", "The Nativy contributors"]
 license = "GPL-3.0-or-later"
-repository = "https://github.com/tw93/Pake"
+repository = "https://github.com/RVerheggen/nativy"
 edition = "2021"
 rust-version = "1.85.0"
 
@@ -133,7 +134,8 @@ content-blocking = ["dep:adblock", "dep:flate2", "dep:webkit2gtk-sys"]
 macos-proxy = ["tauri/macos-proxy"]
 # by default Tauri runs in production mode
 # when `tauri dev` runs it is executed with `cargo run --no-default-features` if `devPath` is an URL
-default = ["custom-protocol"]
+# Nativy: always the prebuilt runtime, configured at launch.
+default = ["custom-protocol", "runtime-template"]
 # this feature is used for production builds where `devPath` points to the filesystem
 # DO NOT remove this
 custom-protocol = ["tauri/custom-protocol"]

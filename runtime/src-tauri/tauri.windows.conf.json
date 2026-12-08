@@ -1,8 +1,7 @@
 {
   "bundle": {
-    "icon": ["png/weekly_256.ico", "png/weekly_32.ico"],
+    "icon": ["icons/icon.ico"],
     "active": true,
-    "resources": ["png/weekly_32.ico"],
     "targets": ["msi"],
     "windows": {
       "digestAlgorithm": "sha256",

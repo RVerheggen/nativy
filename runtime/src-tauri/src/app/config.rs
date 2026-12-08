@@ -205,10 +205,11 @@ impl PakeConfig {
                 .port()
                 .map(|port| format!(":{port}"))
                 .unwrap_or_default();
-            let origin = format!("{}://{}{}/*", url.scheme(), host.replace(':', "\\:"), port);
-            origin.parse::<RemoteUrlPattern>()?;
-            if !origins.contains(&origin) {
-                origins.push(origin);
+            for origin in site_origins(url.scheme(), host, &port) {
+                origin.parse::<RemoteUrlPattern>()?;
+                if !origins.contains(&origin) {
+                    origins.push(origin);
+                }
             }
         }
         if origins.is_empty() {
@@ -224,6 +225,33 @@ impl PakeConfig {
         capability.remote = Some(CapabilityRemote { urls: origins });
         Ok(Some(RemoteCapability(capability)))
     }
+}
+
+/// Nativy: the origins a configured address grants IPC to. Pake grants the
+/// exact origin only, so a site that sends you on to `www.` or to a sign-in
+/// subdomain lost Ctrl+W, zoom, downloads and notifications (FEATURE_AUDIT
+/// section 13.2). A domain name grants itself without `www.`, every subdomain
+/// of that, and https when the address is http. Other sites still get
+/// nothing, and neither does the parent domain: `app.example.com` does not
+/// grant `example.com`. IP addresses and single-label hosts such as
+/// `localhost` keep Pake's exact grant.
+fn site_origins(scheme: &str, host: &str, port: &str) -> Vec<String> {
+    let literal = host.replace(':', "\\:");
+    let is_ip = host.starts_with('[') || host.parse::<std::net::Ipv4Addr>().is_ok();
+    if is_ip || !host.contains('.') {
+        return vec![format!("{scheme}://{literal}{port}/*")];
+    }
+    let site = host.strip_prefix("www.").filter(|rest| rest.contains('.')).unwrap_or(host);
+    let schemes: &[&str] = if scheme == "http" { &["http", "https"] } else { &["https"] };
+    schemes
+        .iter()
+        .flat_map(|scheme| {
+            [
+                format!("{scheme}://{site}{port}/*"),
+                format!("{scheme}://*.{site}{port}/*"),
+            ]
+        })
+        .collect()
 }
 
 pub struct RemoteCapability(Capability);
@@ -400,8 +428,10 @@ mod tests {
     }
 
     #[test]
-    fn remote_ipc_requires_the_configured_scheme_host_and_port() {
-        let acl = resolve(&config_for("https://example.com/app?next=https://evil.com"));
+    fn remote_ipc_covers_the_site_and_nothing_else() {
+        // Nativy: the configured site and its subdomains, as `www.` or a
+        // sign-in subdomain; never another site, scheme downgrade or port.
+        let acl = resolve(&config_for("https://www.example.com/app?next=https://evil.com"));
         assert!(acl.has_app_acl);
         for command in [
             "download_file",
@@ -411,17 +441,21 @@ mod tests {
             "plugin:window|is_fullscreen",
         ] {
             for label in ["pake", "pake-1"] {
-                assert!(allows(
-                    &acl,
-                    command,
-                    label,
-                    Some("https://example.com/other?q=1#x")
-                ));
+                for url in [
+                    "https://example.com/other?q=1#x",
+                    "https://www.example.com/",
+                    "https://id.example.com/login",
+                    "https://a.b.example.com/",
+                ] {
+                    assert!(allows(&acl, command, label, Some(url)), "denied {command} on {url}");
+                }
                 for url in [
                     "https://evil.com/",
-                    "https://sub.example.com/",
                     "https://example.com.evil.com/",
+                    "https://evilexample.com/",
+                    "https://example.co/",
                     "http://example.com/",
+                    "http://www.example.com/",
                     "https://example.com:8443/",
                     "https://evil.com/?next=https://example.com/",
                 ] {
@@ -438,6 +472,37 @@ mod tests {
                 Some("https://example.com/")
             ));
         }
+    }
+
+    #[test]
+    fn remote_ipc_does_not_climb_to_the_parent_domain() {
+        let acl = resolve(&config_for("https://app.example.com/"));
+        assert!(allows(&acl, "set_zoom", "pake", Some("https://app.example.com/x")));
+        assert!(allows(&acl, "set_zoom", "pake", Some("https://eu.app.example.com/")));
+        for url in ["https://example.com/", "https://other.example.com/"] {
+            assert!(!allows(&acl, "set_zoom", "pake", Some(url)), "allowed {url}");
+        }
+    }
+
+    #[test]
+    fn remote_ipc_on_http_also_covers_https() {
+        let acl = resolve(&config_for("http://example.com/"));
+        for url in ["http://example.com/", "https://example.com/", "https://www.example.com/"] {
+            assert!(allows(&acl, "set_zoom", "pake", Some(url)), "denied {url}");
+        }
+        assert!(!allows(&acl, "set_zoom", "pake", Some("http://evil.com/")));
+    }
+
+    #[test]
+    fn site_origins_keep_ips_and_single_labels_exact() {
+        assert_eq!(site_origins("http", "127.0.0.1", ":8123"), vec!["http://127.0.0.1:8123/*"]);
+        assert_eq!(site_origins("http", "localhost", ""), vec!["http://localhost/*"]);
+        assert_eq!(site_origins("http", "[::1]", ":80"), vec!["http://[\\:\\:1]:80/*"]);
+        // `www.` alone before a single label is not a site to strip to.
+        assert_eq!(
+            site_origins("https", "www.localdomain", ""),
+            vec!["https://www.localdomain/*", "https://*.www.localdomain/*"]
+        );
     }
 
     #[test]
@@ -488,7 +553,10 @@ mod tests {
         local.url_type = "local".into();
         config.windows.push(local);
         let remote = config.remote_capability().unwrap().unwrap();
-        assert_eq!(remote.0.remote.unwrap().urls, vec!["https://example.com/*"]);
+        assert_eq!(
+            remote.0.remote.unwrap().urls,
+            vec!["https://example.com/*", "https://*.example.com/*"]
+        );
         assert!(!remote.0.local);
     }
 
@@ -529,6 +597,10 @@ mod tests {
                 "http://example.com/",
             ] {
                 assert!(!allows(&local, command, label, Some(url)), "{url}");
+            }
+            // Nativy: subdomains belong to the site; other sites never do.
+            assert!(allows(&remote, command, label, Some("https://sub.example.com/")));
+            for url in ["https://evil.com/", "http://example.com/"] {
                 assert!(!allows(&remote, command, label, Some(url)), "{url}");
             }
         }

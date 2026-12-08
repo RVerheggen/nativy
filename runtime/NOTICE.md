@@ -11,3 +11,5 @@ The program is free software under the GNU General Public License version 3 (see
 - Renamed to `nativy-runtime`, version 0.1.0, built as the prebuilt runtime by default (`runtime-template`).
 - Pake's marks removed from what users see: the default icon and identifier (Nativy's icon, `app.nativy.runtime`), and the macOS app menu, which now shows the app's own name, an About window with a factual credit, and a link to this source instead of "Built with Pake".
 - An embedded placeholder page (`dist/index.html`) instead of Pake's CLI bundle.
+- One settings file, `nativy/app.json` (identity, version and only the settings that differ, merged over the compiled defaults), instead of `pake-runtime/pake.json` and `app.json`. The runtime alone is not an app, and an app that cannot start says why in a message box on Windows and in `nativy/last-error.txt`.
+- The page's IPC grant covers the configured site without `www.` and its subdomains (and https for an http address), instead of the exact origin only.

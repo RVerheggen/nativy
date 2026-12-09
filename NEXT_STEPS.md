@@ -29,8 +29,9 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
 - Still to do: old pake-cli installs (§13 item 19, open), the Settings environment section (pake-cli only now), and making the build log a short progress step for runtime apps.
 
 ## Next
-1. Read CI run 48196176315 (first with the macOS hang fixed): "Make a real app" and "Runtime end-to-end check" on all three platforms. Run 48193310483: Windows passed everything; Linux failed two test quirks (fixed since); macOS hung on a start-up alert in a test (fixed since, run cancelled).
-2. The rest of phase 5.
+1. **CI run 48199848391 (`9ac9568`) passed on all three platforms:** a real app made, renamed and removed (signed and verified on macOS), and all 14 e2e checks, blocking included.
+2. The rest of phase 5: old pake-cli installs (§13 item 19, open), and the build log as a short progress step for runtime apps.
+3. The manual Mac check (above).
 
 ## Questions for the owner (deferred)
 - Run the e2e locally again (opens two app windows briefly) to see the blocking checks on this PC, or rely on CI?

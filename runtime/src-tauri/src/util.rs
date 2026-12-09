@@ -260,7 +260,8 @@ fn report_fatal(error: &str, runtime_dir: Option<&Path>) {
             let _ = std::fs::write(dir.join(ERROR_FILE), format!("{error}\n"));
         }
     }
-    #[cfg(not(windows))]
+    // Never in tests: a dialog would wait for a click that never comes.
+    #[cfg(all(not(windows), not(test)))]
     {
         // The first dialog tool the system has; it waits for the user, as
         // the Windows message box does. Without one, the file above and
@@ -271,7 +272,7 @@ fn report_fatal(error: &str, runtime_dir: Option<&Path>) {
             }
         }
     }
-    #[cfg(windows)]
+    #[cfg(all(windows, not(test)))]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
         let wide =
@@ -1511,11 +1512,9 @@ mod tests {
     fn a_failed_start_leaves_its_reason() {
         let dir = runtime_dir(&[]);
         let error = "the probe failed";
-        // Not on Windows: the message box would wait for a click.
-        if !cfg!(windows) {
-            report_fatal(error, Some(&dir));
-            assert_eq!(fs::read_to_string(dir.join(ERROR_FILE)).unwrap(), "the probe failed\n");
-        }
+        // Tests show no dialog (`report_fatal`), so this runs everywhere.
+        report_fatal(error, Some(&dir));
+        assert_eq!(fs::read_to_string(dir.join(ERROR_FILE)).unwrap(), "the probe failed\n");
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 

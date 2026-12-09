@@ -200,10 +200,19 @@ async function webApp() {
   // A window taller than the screen's work area is shrunk to fit it, with
   // 40 pixels left for the title bar (the runtime's fit_to_work_area); CI's
   // macOS display is that small.
+  // The runtime measures the work area through the windowing library, which
+  // on CI's macOS reports about 35 pixels less than the page's
+  // screen.availHeight; there, any fitted height within the margins passes
+  // (still far above the saved 400). On a display with room, exactly 640.
   const [w, h] = first.size;
   const [, available] = first.screen;
   const tall = Math.min(640, available - 40);
-  check("opens at 900 x 640 logical pixels, not the old saved size", Math.abs(w - 900) <= 1 && Math.abs(h - tall) <= 1, `${w} x ${h} (expected 900 x ${tall}; work area ${first.screen.join(" x ")})`);
+  const fitted = available < 720 && h >= available - 80 && h <= 640;
+  check(
+    "opens at 900 x 640 logical pixels, not the old saved size",
+    Math.abs(w - 900) <= 1 && (Math.abs(h - tall) <= 1 || fitted),
+    `${w} x ${h} (expected 900 x ${tall}; work area ${first.screen.join(" x ")})`,
+  );
   check("custom CSS's @import rules load", first.imported === true);
   check("functions work on www., a subdomain of the address", first.ipc === "ok", first.ipc);
   const b = first.blocking;

@@ -19,8 +19,11 @@ if (process.platform !== "darwin") env.CARGO_PROFILE_RELEASE_PANIC = "abort";
 
 // A universal Nativy (the macOS release, `tauri build --target
 // universal-apple-darwin`) bundles a universal runtime, so the apps it makes
-// run on both kinds of Mac. Tauri names the target in TAURI_ENV_TARGET_TRIPLE.
-const universal = process.platform === "darwin" && (process.env.TAURI_ENV_TARGET_TRIPLE === "universal-apple-darwin" || process.argv.includes("--universal"));
+// run on both kinds of Mac. Tauri names the target in TAURI_ENV_TARGET_TRIPLE
+// (and TAURI_ENV_ARCH); the release workflow checks the result with lipo.
+const universal =
+  process.platform === "darwin" &&
+  (process.env.TAURI_ENV_TARGET_TRIPLE === "universal-apple-darwin" || process.env.TAURI_ENV_ARCH === "universal" || process.argv.includes("--universal"));
 const triples = universal ? ["aarch64-apple-darwin", "x86_64-apple-darwin"] : [null];
 const builtFor = (triple) => join(root, "runtime", "src-tauri", "target", ...(triple ? [triple] : []), "release", binary);
 for (const triple of triples) {

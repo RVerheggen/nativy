@@ -131,3 +131,12 @@ jobs:
       - name: Check the macOS signature
         if: runner.os == 'macOS'
         run: bash .github/scripts/macos-verify.sh src-tauri/target/universal-apple-darwin/release/bundle/macos/Nativy.app
+
+      # Apps Nativy makes are copies of this runtime: it must run on both
+      # kinds of Mac, as Nativy itself does.
+      - name: Check the bundled runtime is universal
+        if: runner.os == 'macOS'
+        run: |
+          archs=$(lipo -archs src-tauri/target/universal-apple-darwin/release/bundle/macos/Nativy.app/Contents/Resources/runtime/nativy-runtime)
+          echo "nativy-runtime: $archs"
+          case "$archs" in *x86_64*arm64*|*arm64*x86_64*) ;; *) echo "::error::the bundled runtime is not universal"; exit 1 ;; esac

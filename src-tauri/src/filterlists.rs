@@ -273,6 +273,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The real publishers: every list downloads and passes `looks_like_a_list`.
+    #[test]
+    #[ignore = "downloads the real lists"]
+    fn the_real_lists_download() {
+        let dir = std::env::temp_dir().join(format!("nativy-filters-real-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let changed = tauri::async_runtime::block_on(refresh(&dir, &LISTS, true)).unwrap();
+        assert_eq!(changed, LISTS.len());
+        for (group, _) in LISTS {
+            let size = std::fs::metadata(dir.join(format!("{group}.txt.gz"))).unwrap().len();
+            println!("{group}: {size} bytes gzipped");
+        }
+        let state = read_state(&dir);
+        println!("validators: {:?}", state.lists);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn a_publisher_out_of_reach_keeps_the_copy() {
         let dir = std::env::temp_dir().join(format!("nativy-filters-down-{}", std::process::id()));

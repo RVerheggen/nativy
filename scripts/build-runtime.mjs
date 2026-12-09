@@ -14,7 +14,12 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = join(root, "runtime", "src-tauri", "Cargo.toml");
 const binary = process.platform === "win32" ? "nativy-runtime.exe" : "nativy-runtime";
-const env = { ...process.env };
+// Without the TAURI_* variables `tauri build` sets for Nativy itself: the
+// runtime's tauri-build would merge Nativy's TAURI_CONFIG (the release's
+// --config) into the runtime's own config, and a changed value makes cargo
+// rebuild the runtime from scratch. The target is read below, from
+// process.env, and not passed on.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("TAURI_")));
 if (process.platform !== "darwin") env.CARGO_PROFILE_RELEASE_PANIC = "abort";
 
 // A universal Nativy (the macOS release, `tauri build --target

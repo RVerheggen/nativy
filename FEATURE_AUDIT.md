@@ -471,5 +471,8 @@ Apps made from `runtime/` (Windows, REWRITE_PLAN.md phase 2) handle 13.1 and 13.
 - **Size:** logical pixels on every platform; an unset minimum stays unset.
 - **Custom CSS:** applied at document start as an adopted stylesheet, so a strict Content-Security-Policy doesn't block it. `@import` rules become `<link>` elements, which the site's policy may block.
 - **Activation shortcut:** a shortcut that fails is written to `nativy/last-warnings.txt`, and Nativy shows it on the app's page.
+- **Element hiding (content blocking) on Windows:** Pake put the hiding CSS in a `<style>` element, which a strict Content-Security-Policy blocks. The runtime now adopts it as a stylesheet, as it does custom CSS.
+- **Window size on a small display:** the runtime shrinks a window taller than the work area to fit it (40 pixels left for the title bar), as Pake does. CI's macOS display is that small, so the e2e check expects the fitted height there.
+- **Rebuilds:** Pake's `build.rs` watched `.pake/pake.json` and `.pake/tauri.conf.json`, which only its CLI writes. Cargo counts a watched file that is missing as changed, so the runtime was rebuilt from scratch on every build (80 s here); they are now watched only when present. Separately, `scripts/build-runtime.mjs` drops the `TAURI_*` variables `tauri build` sets, so Nativy's `TAURI_CONFIG` never merges into the runtime's config.
 - **Testing on this PC:** AdGuard rewrites Content-Security-Policy headers and `<meta>` policies, even on localhost, to allow inline styles, so a header policy proves nothing here. The e2e page also adds its policy from script.
 

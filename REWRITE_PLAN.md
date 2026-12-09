@@ -379,5 +379,5 @@ Questions from phase 2 (same rule):
 
 Noticed in phase 1, to fix later:
 
-- `npm run app:build` recompiles the runtime every time (a few minutes), even when nothing in `runtime/` changed. Probably an environment variable that `tauri build` passes to `beforeBuildCommand` and the runtime's build script watches.
+- ~~`npm run app:build` recompiles the runtime every time.~~ Fixed 2026-12-09: Pake's `build.rs` watched files only its CLI writes (FEATURE_AUDIT §13.4).
 - Settings still says "Building needs Node.js, Rust and your platform's native tools" on Windows. The environment section belongs to the pake-cli path now; phase 5 reworks it with the rest of the build UI.

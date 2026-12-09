@@ -40,7 +40,6 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
 The e2e script opens app windows, which take focus: **ask the owner before running it locally.**
 
 ## Known, not yet fixed
-- `npm run app:build` recompiles the runtime every time (several minutes), even when it is unchanged.
 - Three `invoke.rs` tests carried over from Pake fail on this PC only. Unmodified Pake fails them here too.
 - Nativy started from Claude's shell runs in the desktop app's sandbox: AppData and HKCU writes are redirected.
 - AdGuard on this PC rewrites Content-Security-Policy headers and `<meta>` policies to allow inline styles, even on localhost. The e2e page sets its policy from script for that reason.

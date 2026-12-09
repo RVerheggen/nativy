@@ -40,13 +40,14 @@ const report = `http://127.0.0.1:${PORT}/report`;
 const home = homedir();
 const dataBase = { windows: process.env.APPDATA, macos: join(home, "Library", "Application Support"), linux: process.env.XDG_DATA_HOME || join(home, ".local", "share") }[os];
 const configBase = { windows: process.env.APPDATA, macos: dataBase, linux: process.env.XDG_CONFIG_HOME || join(home, ".config") }[os];
-// Every folder an app's data can end up in, for the clean-up.
+// Every folder an app's data can end up in, for the clean-up. Built for this
+// platform only: the others' variables (APPDATA) are not set here.
 const dataFolders = (id) =>
   ({
-    windows: [join(process.env.APPDATA, id), join(process.env.LOCALAPPDATA, id)],
-    macos: ["Application Support", "Caches", "WebKit", "HTTPStorages", "Saved Application State"].map((f) => join(home, "Library", f, f === "Saved Application State" ? `${id}.savedState` : id)),
-    linux: [join(dataBase, id), join(configBase, id), join(process.env.XDG_CACHE_HOME || join(home, ".cache"), id)],
-  })[os];
+    windows: () => [join(process.env.APPDATA, id), join(process.env.LOCALAPPDATA, id)],
+    macos: () => ["Application Support", "Caches", "WebKit", "HTTPStorages", "Saved Application State"].map((f) => join(home, "Library", f, f === "Saved Application State" ? `${id}.savedState` : id)),
+    linux: () => [join(dataBase, id), join(configBase, id), join(process.env.XDG_CACHE_HOME || join(home, ".cache"), id)],
+  })[os]();
 
 // The test page. `/start` sends the app on to www., as many sites do. Its
 // first script sets a strict policy (styles only from the site's own files)
@@ -82,7 +83,7 @@ window.addEventListener("load", async () => {
       // WebKitGTK can report no size at load, before the window is laid out.
       for (let i = 0; i < 40 && !(innerWidth > 0 && innerHeight > 0); i++) await sleep(250);
       const blocking = { ad: window.__nativyAd === true, control: window.__nativyControl === true, hidden: getComputedStyle(document.querySelector(".nativy-e2e-ad")).display === "none" };
-      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], imported, ipc, blocking });
+      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], screen: [screen.availWidth, screen.availHeight], imported, ipc, blocking });
       // The setting is 100. A remembered zoom from an older setting (90)
       // gives way once; a zoom chosen since then is kept.
       localStorage.setItem("nativyZoomSetting", "90");
@@ -196,8 +197,13 @@ async function webApp() {
   // The page's own <style> elements must be blocked, or the CSP checks prove nothing.
   check("the page's Content-Security-Policy is in force", first.pageStyleBlocked === true, JSON.stringify(first.violations));
   check("custom CSS is there before the page's first script", first.probeAtHead === "1", JSON.stringify(first.probeAtHead));
+  // A window taller than the screen's work area is shrunk to fit it, with
+  // 40 pixels left for the title bar (the runtime's fit_to_work_area); CI's
+  // macOS display is that small.
   const [w, h] = first.size;
-  check("opens at 900 x 640 logical pixels, not the old saved size", Math.abs(w - 900) <= 1 && Math.abs(h - 640) <= 1, `${w} x ${h}`);
+  const [, available] = first.screen;
+  const tall = Math.min(640, available - 40);
+  check("opens at 900 x 640 logical pixels, not the old saved size", Math.abs(w - 900) <= 1 && Math.abs(h - tall) <= 1, `${w} x ${h} (expected 900 x ${tall}; work area ${first.screen.join(" x ")})`);
   check("custom CSS's @import rules load", first.imported === true);
   check("functions work on www., a subdomain of the address", first.ipc === "ok", first.ipc);
   const b = first.blocking;

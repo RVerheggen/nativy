@@ -1,6 +1,12 @@
 fn main() {
-    println!("cargo:rerun-if-changed=.pake/pake.json");
-    println!("cargo:rerun-if-changed=.pake/tauri.conf.json");
+    // Pake's CLI writes these for its own builds (`cli-build`). Nativy:
+    // watched only when there, since cargo counts a watched file that is
+    // missing as changed and rebuilt the runtime from scratch every time.
+    for file in [".pake/pake.json", ".pake/tauri.conf.json"] {
+        if std::path::Path::new(file).exists() {
+            println!("cargo:rerun-if-changed={file}");
+        }
+    }
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "download_file",

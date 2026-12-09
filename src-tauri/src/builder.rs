@@ -410,7 +410,12 @@ fn make_from_runtime(
         append_log(&log_path, &line);
         let _ = handle.emit(EVENT_LOG, BuildLogEvent { app_id: app.id.clone(), line });
     };
-    let made = runtimeapp::create(&target, runtime, Some(&icon), &places, log);
+    let mut log = log;
+    let made = runtimeapp::create(&target, runtime, Some(&icon), &places, &mut log);
+    // A pake-cli app moving to the runtime keeps its sign-ins.
+    if made.is_ok() {
+        crate::appdata::carry_over_profile(handle, app, &mut log);
+    }
     let failure = made.as_ref().err().map(|message| {
         let running = message.contains("is open");
         BuildFailure {

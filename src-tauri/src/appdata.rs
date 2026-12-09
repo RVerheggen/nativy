@@ -141,9 +141,145 @@ fn with_decorated(text: &str, decorated: bool) -> Option<String> {
     changed.then(|| serde_json::to_string_pretty(&state).ok()).flatten()
 }
 
+/// Moving an app to the runtime keeps its logins (REWRITE_PLAN.md §9): a
+/// pake-cli app keeps its WebView profile under the app's name, a runtime
+/// app under its identifier. The first time the app is made from the
+/// runtime, the old profile is copied over; a copy, so the old install
+/// still works until the user removes it. macOS keys WebKit's stores by the
+/// identifier for both, so nothing moves there.
+pub fn carry_over_profile(handle: &AppHandle, app: &AppEntry, log: &mut impl FnMut(String)) {
+    // Only an app built before, and not yet made from the runtime: a new
+    // app must not pick up another program's profile of the same name.
+    match &app.last_build {
+        Some(record) if !(record.runtime && record.ok) => {}
+        _ => return,
+    }
+    let Ok(config) = handle.path().config_dir() else { return };
+    let Some((old, new)) = profile_folders(&config, app, std::env::consts::OS) else { return };
+    match copy_profile(&old, &new) {
+        Ok(true) => log(format!("[nativy] Logins: the app's sign-ins were copied from {}.", old.display())),
+        Ok(false) => {}
+        Err(e) => log(format!("[nativy] Logins: the app's earlier sign-ins could not be copied ({e}); sign in again in the app.")),
+    }
+}
+
+/// The pake-cli profile and where the runtime keeps it, on Windows and Linux.
+fn profile_folders(config: &std::path::Path, app: &AppEntry, os: &str) -> Option<(PathBuf, PathBuf)> {
+    match os {
+        "windows" => Some((config.join(&app.name).join("EBWebView"), config.join(&app.identifier).join("EBWebView"))),
+        "linux" => Some((config.join(crate::validate::linux_package_name(&app.name)), config.join(&app.identifier))),
+        _ => None,
+    }
+}
+
+/// Caches a profile can do without: they rebuild, and they are most of its size.
+const CACHES: [&str; 9] =
+    ["Cache", "Code Cache", "GPUCache", "ShaderCache", "GrShaderCache", "DawnCache", "DawnGraphiteCache", "CacheStorage", "ScriptCache"];
+
+/// Copy the profile `old` to `new` unless `new` already has one. Linux's
+/// runtime folder also holds the window state, so only the files it lacks
+/// are added there. Staged, so a failed copy leaves nothing half-done.
+/// Returns whether anything was copied.
+fn copy_profile(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<bool> {
+    if !old.is_dir() {
+        return Ok(false);
+    }
+    let windows_profile = new.file_name().is_some_and(|n| n == "EBWebView");
+    if windows_profile && new.exists() {
+        return Ok(false);
+    }
+    // Linux: a runtime profile is there once WebKit wrote its storage.
+    if !windows_profile && ["localstorage", "storage", "cookies.db"].iter().any(|f| new.join(f).exists()) {
+        return Ok(false);
+    }
+    let mut stage = new.as_os_str().to_owned();
+    stage.push(".nativy-copy");
+    let stage = PathBuf::from(stage);
+    let _ = std::fs::remove_dir_all(&stage);
+    if let Err(e) = copy_dir(old, &stage) {
+        let _ = std::fs::remove_dir_all(&stage);
+        return Err(e);
+    }
+    if windows_profile || !new.exists() {
+        std::fs::rename(&stage, new)?;
+    } else {
+        // Into the existing folder, without replacing anything in it.
+        for entry in std::fs::read_dir(&stage)? {
+            let entry = entry?;
+            let to = new.join(entry.file_name());
+            if !to.exists() {
+                std::fs::rename(entry.path(), to)?;
+            }
+        }
+        let _ = std::fs::remove_dir_all(&stage);
+    }
+    Ok(true)
+}
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let name = entry.file_name();
+        if kind.is_symlink() || CACHES.iter().any(|c| name == *c) {
+            continue;
+        }
+        if kind.is_dir() {
+            copy_dir(&entry.path(), &to.join(&name))?;
+        } else {
+            std::fs::copy(entry.path(), to.join(&name))?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{last_page_belongs, with_decorated};
+    use super::{copy_profile, last_page_belongs, profile_folders, with_decorated};
+    use std::path::Path;
+
+    #[test]
+    fn a_pake_cli_profile_is_copied_once_without_its_caches() {
+        let root = std::env::temp_dir().join(format!("nativy-profile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let app: crate::models::AppEntry = serde_json::from_value(serde_json::json!({
+            "id": "x", "name": "Mail", "identifier": "app.nativy.mail", "url": "https://mail.example",
+            "source": "web", "status": "ready", "createdAt": 0, "updatedAt": 0, "options": {}
+        }))
+        .unwrap();
+        let (old, new) = profile_folders(&root, &app, "windows").unwrap();
+        assert_eq!(old, root.join("Mail").join("EBWebView"));
+        assert_eq!(new, root.join("app.nativy.mail").join("EBWebView"));
+        assert!(profile_folders(&root, &app, "macos").is_none());
+        assert_eq!(profile_folders(&root, &app, "linux").unwrap().1, root.join("app.nativy.mail"));
+
+        assert!(!copy_profile(&old, &new).unwrap(), "no old profile, nothing to do");
+        std::fs::create_dir_all(old.join("Default").join("Cache")).unwrap();
+        std::fs::write(old.join("Default").join("Cookies"), b"session").unwrap();
+        std::fs::write(old.join("Default").join("Cache").join("data_0"), b"big").unwrap();
+        assert!(copy_profile(&old, &new).unwrap());
+        assert_eq!(std::fs::read(new.join("Default").join("Cookies")).unwrap(), b"session");
+        assert!(!new.join("Default").join("Cache").exists(), "caches stay behind");
+        assert!(old.join("Default").join("Cookies").is_file(), "the old app keeps its profile");
+        // The runtime's own profile is never replaced.
+        std::fs::write(old.join("Default").join("Cookies"), b"older").unwrap();
+        assert!(!copy_profile(&old, &new).unwrap());
+        assert_eq!(std::fs::read(new.join("Default").join("Cookies")).unwrap(), b"session");
+
+        // Linux: added beside the window state the folder already holds.
+        let (old, new) = profile_folders(&root, &app, "linux").unwrap();
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("cookies.db"), b"c").unwrap();
+        std::fs::write(old.join(".window-state.json"), b"old").unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join(".window-state.json"), b"new").unwrap();
+        assert!(copy_profile(&old, &new).unwrap());
+        assert_eq!(std::fs::read(new.join("cookies.db")).unwrap(), b"c");
+        assert_eq!(std::fs::read(new.join(".window-state.json")).unwrap(), b"new");
+        assert!(!Path::new(&format!("{}.nativy-copy", new.display())).exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn last_page_must_be_on_the_apps_site() {

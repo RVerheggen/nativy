@@ -62,10 +62,17 @@ export function AboutView() {
                 affiliated with or endorsed by the Pake project.
               </p>
             )}
-            <p className="muted">
-              Ad removal is limited to Pake's built-in site styles (promoted posts on X, YouTube's banner ad) and the CSS or JavaScript you add.
-              There is no network-level ad or tracker blocking.
-            </p>
+            {runtime ? (
+              <p className="muted">
+                Content blocking uses EasyList, EasyPrivacy and EasyList China (GPL-3.0 or CC BY-SA 3.0), AdGuard's Cookie Notices filter and
+                uBlock Origin's Unbreak list (GPL-3.0), matched by Brave's adblock-rust (MPL-2.0). Nativy downloads them from their publishers.
+              </p>
+            ) : (
+              <p className="muted">
+                Ad removal is limited to Pake's built-in site styles (promoted posts on X, YouTube's banner ad) and the CSS or JavaScript you add.
+                There is no network-level ad or tracker blocking.
+              </p>
+            )}
             <div className="row row--wrap" style={{ marginLeft: -12 }}>
               {runtime && link(`${REPO_URL}/tree/main/runtime`, "Runtime source")}
               {link("https://github.com/tw93/Pake", "pake-cli source")}

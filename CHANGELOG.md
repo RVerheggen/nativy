@@ -14,6 +14,8 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
   - Width and Height are the same size at any display scaling.
   - A problem with the activation shortcut is shown on the app's page in Nativy.
   - New option **Run custom JavaScript early**: custom JavaScript runs before the page's own scripts.
+- On macOS and Linux too, Nativy makes apps from its runtime instead of compiling them. On macOS each app goes in `~/Applications`, signed with Nativy's own certificate; on Linux in `~/.local/share/nativy/apps`, with a menu entry. An app that cannot start now says why in a dialog on every platform.
+- New **Content blocking** options for apps made from the runtime: block ads, trackers, cookie notices and ads on Chinese sites, with a list of sites to leave alone. Nativy keeps the filter lists up to date for every app, checking once a day, so apps don't need remaking. Ads played inside a video (YouTube, Twitch) are not blocked, and cookie notices are hidden on many sites, not all.
 
 ### Fixed
 - In apps made from the runtime on Windows, a site that switches to dark mode with a class on the page now goes back to light when Windows does. Sign-in popups stay on screen, and a download falls back to a direct connection when the proxy can't be used. These come from Pake V3.22.0.

@@ -13,7 +13,7 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
 - **macOS and Windows:** that run was still going at the time of writing.
 - Start-up errors now show a dialog on macOS (osascript) and Linux (zenity or kdialog).
 - The release workflow checks with `lipo` that the macOS build bundles a universal runtime.
-- Still to do: **one manual check on a real Mac** (icon, signing, camera permission kept across an update, Launchpad, and that a 640-high window gives the page 640 on a display with room: CI's small display gave 602, which fits a work area the runtime saw as about 35 px shorter than `screen.availHeight`).
+- Still to do: **one manual check on a real Mac** (icon, signing, camera permission kept across an update, Launchpad, the three macOS options (page-coloured title bar, Back and Forward, no Dock icon), Open at sign-in, and that a 640-high window gives the page 640 on a display with room: CI's small display gave 602, which fits a work area the runtime saw as about 35 px shorter than `screen.availHeight`).
 
 ## Phase 4: content blocking (CI passes on all three)
 - Options: Block ads, Block trackers, Hide cookie notices, Block ads on Chinese sites (advanced), and "Don't block on these sites". Runtime apps only.

@@ -18,8 +18,10 @@ import type {
   SiteIcon,
   Snapshot,
 } from "./types";
-import { DEFAULT_OPTIONS } from "./types";
+import { DEFAULT_OPTIONS, madeFromRuntime } from "./types";
 import { checkInput, normalizeWebUrl } from "./validation";
+
+const RUNTIME_VERSION = "0.1.0+bf5f7bf7";
 
 const KEY = "nativy.mock.v1";
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -178,7 +180,60 @@ export function createMockBackend(): Backend {
     return "url" in r ? r.url : input.url;
   };
 
+  // Making an app from the runtime: a second, Nativy's own lines only.
+  async function simulateRuntimeBuild(app: AppEntry) {
+    const startedAt = building?.startedAt ?? Date.now();
+    const fails = app.url.includes("fail");
+    const exe = os === "windows" ? `C:\\Users\\you\\AppData\\Local\\Programs\\${app.identifier}\\${app.name}.exe` : os === "macos" ? `/Users/you/Applications/${app.name}.app` : `/home/you/.local/share/nativy/apps/${app.identifier}/${app.name}`;
+    const lines = [
+      `Nativy log for ${app.name}`,
+      `Made from Nativy's runtime (nativy-runtime ${RUNTIME_VERSION})`,
+      "",
+      app.icon ? "[nativy] Icon: the site's own icon, from " + new URL(app.url).host + ", 192x192." : "[nativy] Icon: none found (the site has no icon), using the monogram.",
+      ...(fails
+        ? ["[nativy] Could not make the app: cannot install " + exe + ": Access is denied. (os error 5)"]
+        : [
+            os === "windows" ? `[nativy] Start menu: C:\\Users\\you\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\${app.name}.lnk` : os === "macos" ? `[nativy] Installed: ${exe}` : `[nativy] Menu entry: /home/you/.local/share/applications/${app.identifier}.desktop`,
+            ...(os === "macos" ? ['[nativy] Signing as "Nativy Apps" (5D1C…, made today).'] : []),
+            `[nativy] Output: ${exe} (binary, 11307008 bytes)`,
+            "[nativy] Made in 412 ms.",
+          ]),
+    ];
+    let log = "";
+    for (const line of lines) {
+      await delay(line.startsWith("[nativy]") ? 220 : 20);
+      if (!building || building.cancelled) break;
+      log += `${line}\n`;
+      logListeners.forEach((l) => l({ appId: app.id, line }));
+    }
+    const cancelled = building?.cancelled ?? false;
+    const ok = !cancelled && !fails;
+    const prev = app.status;
+    building = null;
+    state.logs[app.id] = log;
+    const updated = patch(app.id, (a) => ({
+      ...a,
+      status: ok ? "ready" : cancelled ? (prev === "building" ? "draft" : prev) : "failed",
+      artifacts: ok ? [{ path: exe, sizeBytes: 11_307_008, format: "binary" }] : a.artifacts,
+      outputDir: ok ? exe.replace(/[\\/][^\\/]*$/, "") : a.outputDir,
+      lastBuild: {
+        startedAt,
+        finishedAt: Date.now(),
+        ok,
+        cancelled,
+        exitCode: cancelled ? null : ok ? 0 : 1,
+        warnings: [],
+        error: ok || cancelled ? null : { code: "RUNTIME_APP_FAILED", message: `cannot install ${exe}: Access is denied. (os error 5)`, hint: 'Turn on "Build with pake-cli" in Settings to build it the old way.' },
+        command: "Made from Nativy's runtime",
+        runtime: true,
+        runtimeVersion: RUNTIME_VERSION,
+      },
+    }));
+    doneListeners.forEach((l) => l({ app: updated, ok, cancelled }));
+  }
+
   async function simulateBuild(app: AppEntry) {
+    if (madeFromRuntime(app, os, state.settings)) return simulateRuntimeBuild(app);
     const lines = [
       `Nativy build log for ${app.name}`,
       `Command: npx --yes pake-cli@3.21.0 --config "<work>/${app.id}/pake.config.json" --json`,
@@ -284,7 +339,7 @@ export function createMockBackend(): Backend {
         dataDir: os === "windows" ? "C:\\Users\\you\\AppData\\Roaming\\app.nativy.desktop" : "~/.local/share/app.nativy.desktop",
         version: "0.1.0 (browser preview)",
         pakeVersion: "3.21.0",
-        runtimeVersion: "0.1.0+bf5f7bf7",
+        runtimeVersion: RUNTIME_VERSION,
         building: building ? { appId: building.appId, startedAt: building.startedAt } : null,
         queue,
       };

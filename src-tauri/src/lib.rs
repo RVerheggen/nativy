@@ -125,4 +125,28 @@ mod tests {
             assert!(capability.contains(&format!("\"allow-{}\"", command.replace('_', "-"))), "{command} is not granted in capabilities/main.json");
         }
     }
+
+    /// The details view lists a runtime build's steps from Nativy's own log
+    /// lines (src/lib/buildSteps.ts). Each topic it reads is one this side
+    /// still writes, so renaming a line cannot drop its step unnoticed.
+    #[test]
+    fn the_build_steps_read_lines_that_are_written() {
+        let steps = include_str!("../../src/lib/buildSteps.ts");
+        let sources = [
+            include_str!("builder.rs"),
+            include_str!("runtimeapp.rs"),
+            include_str!("macapp.rs"),
+            include_str!("appdata.rs"),
+        ]
+        .concat();
+        let topics: Vec<&str> = steps
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("[/^"))
+            .map(|rest| rest.split(['(', ':', '/']).next().unwrap().trim_end())
+            .collect();
+        assert!(topics.len() >= 10, "{topics:?}");
+        for topic in topics {
+            assert!(sources.contains(&format!("[nativy] {topic}")), "buildSteps.ts reads \"[nativy] {topic}\", which Nativy no longer writes");
+        }
+    }
 }

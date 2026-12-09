@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
   Copy,
   Eraser,
   FileText,
@@ -19,6 +23,7 @@ import { AppIcon, StatusBadge } from "../components/app";
 import { Badge, Button, Callout, Card, IconButton } from "../components/controls";
 import { ConfirmDialog, DropdownMenu, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
+import { buildSteps, type BuildStep } from "../lib/buildSteps";
 import { displayUrl, formatBytes, formatDuration, formatRelative } from "../lib/format";
 import { DEFAULT_OPTIONS, errorMessage, madeFromRuntime, type AppEntry, type AppProblems, type OldCopy, type OS } from "../lib/types";
 import { OPTIONS, PLATFORM_LABEL, platformBadge } from "../lib/options";
@@ -68,6 +73,7 @@ export function AppDetailsView({ id }: { id: string }) {
   const [oldCopies, setOldCopies] = useState<OldCopy[]>([]);
   const [removingCopy, setRemovingCopy] = useState<OldCopy | null>(null);
   const [removingBusy, setRemovingBusy] = useState(false);
+  const [showLog, setShowLog] = useState(false);
   const logRef = useRef<HTMLPreElement>(null);
   const stickToBottom = useRef(true);
 
@@ -124,6 +130,10 @@ export function AppDetailsView({ id }: { id: string }) {
   const built = app.artifacts.length > 0;
   const iconSrc = app.icon ? backend.iconUrl(app.icon) || null : null;
   const last = app.lastBuild;
+  // Made from the runtime: a short list of steps, the log behind a toggle.
+  const runtimeBuild = building || queued || !last ? madeFromRuntime(app, os, snapshot.settings) : !!last.runtime;
+  const steps = runtimeBuild ? buildSteps(logText) : [];
+  const logShown = !runtimeBuild || showLog;
   // What Nativy launches: the executable, or a macOS app bundle.
   const binary = app.artifacts.find((a) => a.format === "binary" || a.format === "app");
 
@@ -256,11 +266,31 @@ export function AppDetailsView({ id }: { id: string }) {
               <div className="card__body stack stack--sm">
                 <div className="progress" role="progressbar" aria-label={`Building ${app.name}`} />
                 <p className="small muted">
-                  {madeFromRuntime(app, snapshot.platform.os, snapshot.settings)
+                  {runtimeBuild
                     ? "Making the app from Nativy's runtime."
                     : "The first build downloads pake-cli and the Rust toolchain and can take several minutes. Later builds reuse the cache."}
                 </p>
+                {steps.length > 0 && <StepList steps={steps} />}
               </div>
+            )}
+            {!building && steps.length > 0 && (
+              <div className="card__body">
+                <StepList steps={steps} />
+              </div>
+            )}
+            {runtimeBuild && logText && (
+              <button
+                type="button"
+                className="log-toggle"
+                aria-expanded={showLog}
+                onClick={() => {
+                  stickToBottom.current = true;
+                  setShowLog((v) => !v);
+                }}
+              >
+                {showLog ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+                {showLog ? "Hide full log" : "Show full log"}
+              </button>
             )}
             {!building && !last && (
               <div className="card__body">
@@ -276,7 +306,7 @@ export function AppDetailsView({ id }: { id: string }) {
                 </p>
               </div>
             )}
-            <pre
+            {logShown && <pre
               ref={logRef}
               className="log"
               tabIndex={0}
@@ -287,7 +317,7 @@ export function AppDetailsView({ id }: { id: string }) {
               }}
             >
               {logText}
-            </pre>
+            </pre>}
           </Card>
 
           {built && (
@@ -559,5 +589,27 @@ function FragmentRow({ label, children }: { label: string; children: ReactNode }
       <dt>{label}</dt>
       <dd>{children}</dd>
     </>
+  );
+}
+
+const STEP_ICON = {
+  ok: <CircleCheck size={15} aria-hidden />,
+  warning: <AlertTriangle size={15} aria-hidden />,
+  error: <CircleX size={15} aria-hidden />,
+};
+
+function StepList({ steps }: { steps: BuildStep[] }) {
+  return (
+    <ul className="steps" aria-label="What was done">
+      {steps.map((step, i) => (
+        <li className="step" key={i}>
+          <span className={`step__icon step__icon--${step.tone}`}>{STEP_ICON[step.tone]}</span>
+          <span className="step__label">{step.label}</span>
+          <span className="step__detail selectable" title={step.detail}>
+            {step.detail}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -342,7 +342,7 @@ pub fn spawn(
     }
     cmd.spawn().map_err(|e| {
         AppError::new("ENV_MISSING", format!("Could not start pake-cli: {e}"))
-            .with_hint("Run the environment check in Settings.")
+            .with_hint("Check the build tools under pake-cli in Settings.")
     })
 }
 
@@ -451,7 +451,7 @@ pub fn interpret(stdout: &str, exit_code: Option<i32>, build_dir: &Path) -> Outc
                 Some(0) => ("UNEXPECTED", "pake-cli finished without a result.", None),
                 Some(2) => ("INVALID_INPUT", "pake-cli rejected the configuration.", Some("See the build log for the field it rejected.")),
                 Some(3) => ("BUILD_FAILED", "The build failed.", Some("See the build log for the compiler output.")),
-                Some(4) => ("ENV_MISSING", "A build tool is missing.", Some("Run the environment check in Settings.")),
+                Some(4) => ("ENV_MISSING", "A build tool is missing.", Some("Check the build tools under pake-cli in Settings.")),
                 None => ("CANCELLED", "The build was stopped.", None),
                 _ => ("UNEXPECTED", "pake-cli stopped unexpectedly.", Some("See the build log for details.")),
             };

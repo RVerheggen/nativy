@@ -299,7 +299,7 @@ export function AppDetailsView({ id }: { id: string }) {
                     <>Building makes a native app from this website in a moment, from Nativy's runtime. No build tools are needed.</>
                   ) : (
                     <>
-                      Building turns this website into a native app with pake-cli {snapshot.pakeVersion}. Run the environment check in Settings first
+                      Building turns this website into a native app with pake-cli {snapshot.pakeVersion}. Check the build tools under pake-cli in Settings first
                       if this is your first build.
                     </>
                   )}

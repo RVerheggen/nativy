@@ -113,7 +113,7 @@ function demoApps(os: OS): AppEntry[] {
       status: "failed",
       lastBuild: {
         startedAt: now - 7_200_000, finishedAt: now - 7_150_000, ok: false, cancelled: false, exitCode: 4, warnings: [],
-        error: { code: "ENV_MISSING", message: "Rust was not found.", hint: "Run the environment check in Settings." },
+        error: { code: "ENV_MISSING", message: "Rust was not found.", hint: "Check the build tools under pake-cli in Settings." },
         command: "npx --yes pake-cli@3.21.0 --config … --json",
       },
     },

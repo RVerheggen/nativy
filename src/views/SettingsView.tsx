@@ -165,11 +165,24 @@ export function SettingsView() {
         />
       </SettingsSection>
 
-      <SettingsSection title="Environment" description="Building needs Node.js, Rust and your platform's native tools.">
+      <SettingsSection
+        title="Environment"
+        description={
+          s.buildWithPakeCli
+            ? "Building needs Node.js, Rust and your platform's native tools."
+            : "Apps are made from Nativy's runtime without these. Only pake-cli builds need Node.js, Rust and your platform's native tools: WebAssembly apps, debug builds, and every app when Build with pake-cli is on."
+        }
+      >
         <div className="card card--padded">
           <div className="row" style={{ marginBottom: 12 }}>
             <p className="grow small" aria-live="polite">
-              {checking ? "Checking…" : env ? (env.ready ? "Ready to build." : "Something is missing; builds will fail until it is installed.") : ""}
+              {checking
+                ? "Checking…"
+                : env
+                  ? env.ready
+                    ? "Ready to build."
+                    : `Something is missing; ${s.buildWithPakeCli ? "builds" : "pake-cli builds"} will fail until it is installed.`
+                  : ""}
             </p>
             <Button size="sm" icon={<RefreshCw size={14} />} loading={checking} onClick={() => void runCheck()}>
               Check again
@@ -211,7 +224,10 @@ export function SettingsView() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Storage" description="Builds share a compile cache so later builds are fast.">
+      <SettingsSection
+        title="Storage"
+        description={s.buildWithPakeCli ? "Builds share a compile cache so later builds are fast." : "pake-cli builds share a compile cache so later builds are fast."}
+      >
         <div className="row row--wrap">
           <div className="grow">
             <p className="small" style={{ fontWeight: 500 }}>

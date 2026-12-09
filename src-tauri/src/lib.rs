@@ -9,6 +9,7 @@ mod e2e;
 mod envcheck;
 mod filterlists;
 mod error;
+mod extensions;
 mod linuxapp;
 mod loginitem;
 mod macapp;
@@ -66,6 +67,7 @@ pub fn run() {
             commands::app_data_paths,
             commands::app_problems,
             commands::old_copies,
+            commands::read_extension,
             commands::remove_old_copy,
             commands::reset_app_data,
             commands::read_icon_preview,

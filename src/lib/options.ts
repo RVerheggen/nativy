@@ -5,7 +5,7 @@
 import type { AppOptions, OS } from "./types";
 import { INSTALLER_LANGUAGES } from "./validation";
 
-export type GroupId = "window" | "behaviour" | "navigation" | "content" | "downloads" | "privacy" | "blocking" | "network" | "packaging";
+export type GroupId = "window" | "behaviour" | "navigation" | "content" | "extensions" | "downloads" | "privacy" | "blocking" | "network" | "packaging";
 
 export interface OptionGroup {
   id: GroupId;
@@ -18,6 +18,10 @@ export const GROUPS: OptionGroup[] = [
   { id: "behaviour", title: "Behaviour", description: "Tray, closing, shortcuts and windows." },
   { id: "navigation", title: "Links and navigation", description: "Which links stay inside the app." },
   { id: "content", title: "Custom CSS and JavaScript", description: "Restyle the site or add behaviour." },
+  {
+    id: "extensions", title: "Extensions",
+    description: "Browser extensions from unpacked folders. Apps built with pake-cli have none, and Linux apps can't run them.",
+  },
   { id: "downloads", title: "Downloads", description: "Where downloaded files go." },
   { id: "privacy", title: "Sessions and privacy", description: "Storage, passwords and device access." },
   {
@@ -50,6 +54,7 @@ export type OptionDef =
   | (Base & { kind: "text"; placeholder?: string; mono?: boolean; /** Fits half a row. */ short?: boolean })
   | (Base & { kind: "select"; choices: (os: OS) => { value: string; label: string }[] })
   | (Base & { kind: "files"; extensions: string[] })
+  | (Base & { kind: "extensions" })
   | (Base & { kind: "folder"; placeholder?: string });
 
 /** Number fields, dropdowns and short text share a row in the editor. */
@@ -203,6 +208,12 @@ export const OPTIONS: OptionDef[] = [
   {
     key: "runScriptsEarly", label: "Run custom JavaScript early", group: "content", kind: "bool", advanced: true,
     help: "Runs it as each page starts, before the site's own scripts, instead of once the page has loaded. The page is still empty then. Apps built with pake-cli always wait.",
+  },
+
+  // Extensions
+  {
+    key: "extensions", label: "Extensions", group: "extensions", kind: "extensions", platforms: ["windows", "macos"],
+    help: "Choose the folder that holds an extension's manifest.json. Nativy copies it into the app when the app is made; on macOS it needs macOS 15.4 or later.",
   },
 
   // Downloads

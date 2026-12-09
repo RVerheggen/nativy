@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, File, Folder, Globe, ImagePlus, Info, Plus, ShieldAlert, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronRight, File, Folder, Globe, ImagePlus, Info, Plus, Puzzle, ShieldAlert, X } from "lucide-react";
 import { AppIcon } from "../components/app";
 import {
   Badge,
@@ -16,7 +16,7 @@ import {
   describedBy,
   type FieldMessage,
 } from "../components/controls";
-import { Dialog } from "../components/overlays";
+import { ConfirmDialog, Dialog } from "../components/overlays";
 import { GROUPS, OPTIONS, changedCount, isHalfWidth, optionsByGroup, platformBadge, type GroupId, type OptionDef } from "../lib/options";
 import { useStore } from "../lib/store";
 import { suggestName } from "../lib/format";
@@ -28,6 +28,7 @@ import {
   madeFromRuntime,
   type AppInput,
   type AppOptions,
+  type ExtensionInfo,
   type FieldIssue,
   type OS,
   type SiteIcon,
@@ -764,6 +765,20 @@ function OptionControl({
           </div>
         </Field>
       );
+    case "extensions":
+      return (
+        <ExtensionsField
+          label={def.label}
+          help={def.help}
+          badge={badge}
+          disabled={disabled}
+          unsupported={unsupported}
+          paths={value as string[]}
+          onChange={(paths) => setOption(def.key, paths as never)}
+          messages={messages}
+          backend={backend}
+        />
+      );
     case "files": {
       const files = value as string[];
       return (
@@ -809,4 +824,151 @@ function OptionControl({
       );
     }
   }
+}
+
+/** Unpacked extensions: each is read from its manifest and added only once
+ *  the owner has seen what it may do, since the app grants all of it. */
+function ExtensionsField({
+  label,
+  help,
+  badge,
+  disabled,
+  unsupported,
+  paths,
+  onChange,
+  messages,
+  backend,
+}: {
+  label: string;
+  help?: string;
+  badge: ReactNode;
+  disabled: boolean;
+  unsupported: boolean;
+  paths: string[];
+  onChange: (paths: string[]) => void;
+  messages: FieldMessage[];
+  backend: ReturnType<typeof useStore>["backend"];
+}) {
+  const [infos, setInfos] = useState<Record<string, ExtensionInfo | string>>({});
+  const [pending, setPending] = useState<ExtensionInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    for (const path of paths) {
+      if (infos[path] !== undefined) continue;
+      void backend
+        .readExtension(path)
+        .then((info) => setInfos((all) => ({ ...all, [path]: info })))
+        .catch((e) => setInfos((all) => ({ ...all, [path]: errorMessage(e) })));
+    }
+  }, [paths, backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const add = async () => {
+    setError(null);
+    const folder = await backend.pickFolder("Choose an unpacked extension's folder");
+    if (!folder) return;
+    if (paths.includes(folder)) return setError("That extension is already added.");
+    try {
+      setPending(await backend.readExtension(folder));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  return (
+    <div className="field">
+      <div className="field__label-row">
+        <span className="field__label">{label}</span>
+        {badge}
+      </div>
+      {paths.length > 0 && (
+        <div className="path-list">
+          {paths.map((path) => {
+            const info = infos[path];
+            return (
+              <div className="path-list__item path-list__item--plain" key={path}>
+                <Puzzle size={14} className="subtle" aria-hidden />
+                <span className="grow truncate" title={path}>
+                  {typeof info === "object" ? (
+                    <>
+                      {info.name} <span className="muted">{info.version}</span>
+                    </>
+                  ) : typeof info === "string" ? (
+                    <span className="text-danger">{path}: {info}</span>
+                  ) : (
+                    <span className="mono">{path}</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn icon-btn--sm"
+                  aria-label={`Remove ${typeof info === "object" ? info.name : path}`}
+                  onClick={() => onChange(paths.filter((p) => p !== path))}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div>
+        <Button size="sm" icon={<Plus size={14} />} disabled={disabled} onClick={() => void add()}>
+          Add extension…
+        </Button>
+      </div>
+      {error && <p className="field__message field__message--error" role="alert">{error}</p>}
+      {(help || unsupported) && (
+        <p className="field__help">
+          {help}
+          {unsupported && <> No effect when building on this computer.</>}
+        </p>
+      )}
+      <FieldMessages messages={messages} />
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending ? `Add ${pending.name}?` : ""}
+        confirmLabel="Add extension"
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          if (!pending) return;
+          setInfos((all) => ({ ...all, [pending.path]: pending }));
+          onChange([...paths, pending.path]);
+          setPending(null);
+        }}
+      >
+        {pending && (
+          <div className="stack stack--sm">
+            <p className="muted">
+              {pending.name} {pending.version}
+              {pending.description && <> · {pending.description}</>}
+            </p>
+            <div>
+              <p style={{ fontWeight: 500 }}>It can read and change everything on</p>
+              {pending.sites.length ? (
+                <ul className="bullets">
+                  {pending.sites.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">No site.</p>
+              )}
+            </div>
+            {pending.permissions.length > 0 && (
+              <div>
+                <p style={{ fontWeight: 500 }}>It may also</p>
+                <ul className="bullets">
+                  {pending.permissions.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="small muted">The app gives the extension all of this without asking again. Add only extensions you trust.</p>
+          </div>
+        )}
+      </ConfirmDialog>
+    </div>
+  );
 }

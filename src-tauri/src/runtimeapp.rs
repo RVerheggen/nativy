@@ -574,6 +574,12 @@ fn write_config(
         }
     }
     write_site(app, config_dir, log)?;
+    // Extensions, where the webview runs them: the runtime loads this folder.
+    let extensions: &[String] = if places.os == "linux" { &[] } else { &app.options.extensions };
+    let added = crate::extensions::install(extensions, config_dir, log)?;
+    if !added.is_empty() {
+        log(format!("[nativy] Extensions: {}", added.join(", ")));
+    }
     let mut settings = app_json(app, tray, places.os);
     // Blocking reads the lists from Nativy's cache, kept fresh for every app.
     if let (false, Some(filters)) = (blocking_groups(&app.options).is_empty(), &places.filters) {

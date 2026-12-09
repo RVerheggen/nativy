@@ -44,6 +44,9 @@ pub struct AppOptions {
     pub start_to_tray: bool,
     /// macOS only, runtime apps only: no Dock icon while the menu bar icon is on.
     pub hide_dock_icon: bool,
+    /// Unpacked browser extension folders, copied into the app when it is
+    /// made. Windows and macOS 15.4+, runtime apps only (`extensions.rs`).
+    pub extensions: Vec<String>,
     /// Open when the user signs in. Apps made from the runtime only: the app
     /// keeps its own login item in step each time it starts.
     pub launch_at_login: bool,
@@ -136,6 +139,7 @@ impl Default for AppOptions {
             show_system_tray: false,
             start_to_tray: false,
             hide_dock_icon: false,
+            extensions: Vec::new(),
             launch_at_login: false,
             hide_on_close: None,
             activation_shortcut: String::new(),

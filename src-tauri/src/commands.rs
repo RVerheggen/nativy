@@ -407,6 +407,15 @@ pub fn app_problems(state: State<'_, AppState>, id: String) -> AppResult<crate::
     Ok(crate::runtimeapp::problems(&state.app(&id)?))
 }
 
+/// What an unpacked extension in `path` may do, before the editor adds it.
+#[tauri::command]
+pub async fn read_extension(path: String) -> AppResult<crate::extensions::ExtensionInfo> {
+    tauri::async_runtime::spawn_blocking(move || crate::extensions::read(std::path::Path::new(&path)))
+        .await
+        .map_err(|e| AppError::new("IO", e.to_string()))?
+        .map_err(|message| AppError::new("NOT_AN_EXTENSION", message))
+}
+
 /// Copies of the app still installed from an earlier pake-cli build.
 #[tauri::command]
 pub async fn old_copies(state: State<'_, AppState>, id: String) -> AppResult<Vec<crate::oldcopies::OldCopy>> {

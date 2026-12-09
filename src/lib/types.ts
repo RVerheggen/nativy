@@ -21,6 +21,8 @@ export interface AppOptions {
   startToTray: boolean;
   /** Apps made from the runtime only. */
   launchAtLogin: boolean;
+  /** Unpacked extension folders; Windows and macOS, runtime apps only. */
+  extensions: string[];
   /** macOS, apps made from the runtime only. */
   titleBarFollowsPage: boolean;
   navigationButtons: boolean;
@@ -81,6 +83,7 @@ export const DEFAULT_OPTIONS: AppOptions = {
   showSystemTray: false,
   startToTray: false,
   launchAtLogin: false,
+  extensions: [],
   titleBarFollowsPage: false,
   navigationButtons: false,
   hideDockIcon: false,
@@ -155,6 +158,18 @@ export interface BuildRecord {
 export interface AppProblems {
   error: string | null;
   warnings: string[];
+}
+
+/** What an unpacked extension may do, read from its manifest (`extensions.rs`). */
+export interface ExtensionInfo {
+  path: string;
+  name: string;
+  version: string;
+  description: string;
+  /** The sites it can read and change, in plain words. */
+  sites: string[];
+  /** What else it may do, in plain words. */
+  permissions: string[];
 }
 
 /** A copy of the app still installed from an earlier pake-cli build. */

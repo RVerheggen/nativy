@@ -7,6 +7,7 @@ import type {
   BuildQueueEvent,
   BuildStartedEvent,
   EnvReport,
+  ExtensionInfo,
   FieldIssue,
   OldCopy,
   Settings,
@@ -55,6 +56,8 @@ export interface Backend {
   appDataPaths(id: string): Promise<string[]>;
   appProblems(id: string): Promise<AppProblems>;
   oldCopies(id: string): Promise<OldCopy[]>;
+  /** What the unpacked extension in `path` may do; refuses a folder without a manifest. */
+  readExtension(path: string): Promise<ExtensionInfo>;
   removeOldCopy(id: string, copy: string): Promise<void>;
   resetAppData(id: string): Promise<string[]>;
   readIconPreview(path: string): Promise<string>;

@@ -478,6 +478,19 @@ export function createMockBackend(): Backend {
       const command = os === "linux" ? `sudo apt remove ${app.name.toLowerCase()}` : null;
       return [{ id: `old-${id}`, kind, name: app.name, location, command, needsAdmin: os === "windows" }];
     },
+    async readExtension(path) {
+      await delay(150);
+      const name = path.split(/[\\/]/).filter(Boolean).pop() ?? "extension";
+      if (/empty|nothing/i.test(name)) fail("NOT_AN_EXTENSION", `${path} has no manifest.json: choose the folder of an unpacked extension.`);
+      return {
+        path,
+        name: name.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase()),
+        version: "1.4.2",
+        description: "Hides distractions and adds a reading mode.",
+        sites: /all|every/i.test(name) ? ["Every site"] : ["example.com and its subdomains"],
+        permissions: ["Read and change cookies, which keep you signed in", "Run scripts on pages", "Show notifications"].slice(0, /all|every/i.test(name) ? 3 : 1),
+      };
+    },
     async removeOldCopy(id) {
       await delay(900);
       removedCopies.add(id);

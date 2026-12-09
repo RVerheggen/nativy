@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-read-extension"
+description = "Enables the read_extension command without any pre-configured scope."
+commands.allow = ["read_extension"]
+
+[[permission]]
+identifier = "deny-read-extension"
+description = "Denies the read_extension command without any pre-configured scope."
+commands.deny = ["read_extension"]

@@ -69,6 +69,7 @@
     "allow-app-data-paths",
     "allow-app-problems",
     "allow-old-copies",
+    "allow-read-extension",
     "allow-remove-old-copy",
     "allow-reset-app-data",
     "allow-read-icon-preview",

@@ -1381,6 +1381,11 @@ a {
   flex-direction: column;
   gap: 4px;
 }
+/* Extensions list names, not paths. */
+.path-list__item.path-list__item--plain {
+  font-family: inherit;
+  font-size: var(--text-xs);
+}
 .path-list__item {
   display: flex;
   align-items: center;
@@ -1634,6 +1639,19 @@ a {
 .log:empty::before {
   content: "No build output yet.";
   color: var(--color-subtle);
+}
+
+/* A plain bulleted list in running text, such as what an extension may do. */
+.bullets {
+  margin: var(--space-1) 0 0;
+  padding-left: 18px;
+  list-style: disc;
+}
+.bullets li {
+  margin: 2px 0;
+}
+.text-danger {
+  color: var(--color-danger);
 }
 
 /* A runtime build's steps (buildSteps.ts), with the log behind a toggle. */

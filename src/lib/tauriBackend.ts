@@ -34,6 +34,7 @@ export function createTauriBackend(): Backend {
     appDataPaths: (id) => invoke("app_data_paths", { id }),
     appProblems: (id) => invoke("app_problems", { id }),
     oldCopies: (id) => invoke("old_copies", { id }),
+    readExtension: (path) => invoke("read_extension", { path }),
     removeOldCopy: (id, copy) => invoke("remove_old_copy", { id, copy }),
     resetAppData: (id) => invoke("reset_app_data", { id }),
     readIconPreview: (path) => invoke("read_icon_preview", { path }),

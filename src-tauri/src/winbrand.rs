@@ -17,22 +17,21 @@ use std::path::Path;
 /// the taskbar, Alt+Tab and the title bar.
 const ICON_SIZES: [u32; 6] = [16, 24, 32, 48, 64, 256];
 
-/// The app's icon as a set of sized images. PNG files are scaled to every
-/// size; ICO files are used as they are. Other formats (SVG, WebP, JPEG,
-/// ICNS) are not read yet: the runtime's own icon stays.
+/// The app's icon as a set of sized images. ICO files are used as they are;
+/// every other format (PNG, JPEG, WebP, SVG, ICNS) is scaled to each size.
 pub fn icon_set(path: &Path) -> Result<ico::IconDir, String> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     match ext.as_str() {
         "ico" => {
+            let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
             let dir = ico::IconDir::read(Cursor::new(bytes)).map_err(|e| format!("not a valid .ico file: {e}"))?;
             if dir.entries().is_empty() {
                 return Err("the .ico file has no images".into());
             }
             Ok(dir)
         }
-        "png" => {
-            let (rgba, w, h) = decode_png(&bytes).map_err(|e| format!("not a valid PNG: {e}"))?;
+        _ => {
+            let (rgba, w, h) = crate::appicons::decode(path)?;
             let (square, side) = square_canvas(&rgba, w, h);
             let mut dir = ico::IconDir::new(ico::ResourceType::Icon);
             for size in ICON_SIZES {
@@ -47,7 +46,6 @@ pub fn icon_set(path: &Path) -> Result<ico::IconDir, String> {
             }
             Ok(dir)
         }
-        other => Err(format!("{other} icons are not converted yet")),
     }
 }
 

@@ -469,7 +469,7 @@ fn remove_unless_running(path: &Path, name: &str) -> Result<(), String> {
 /// (REWRITE_PLAN.md section 5): on Windows one folder per app with a Start
 /// menu shortcut and an uninstall entry; on macOS a signed `.app` in
 /// `~/Applications`; on Linux one folder per app with a menu entry. `icon`
-/// is the image the app shows (PNG or ICO; others keep the runtime's icon).
+/// is the image the app shows, in any format Nativy accepts (`appicons`).
 /// `log` receives a line for each step worth knowing.
 pub fn create(
     app: &AppEntry,

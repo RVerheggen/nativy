@@ -33,6 +33,10 @@ ico = "0.6"
 png = "0.18"
 # Filter lists are cached gzipped, as the runtime reads them.
 flate2 = "1"
+# JPEG, WebP and SVG app icons, turned into the PNGs the app's icons are
+# made from. Pure Rust; SVG without text or embedded images.
+image = { version = "0.25", default-features = false, features = ["jpeg", "webp"] }
+resvg = { version = "0.51", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 # Branding a copy of the runtime: resources, shortcut, uninstall entry.

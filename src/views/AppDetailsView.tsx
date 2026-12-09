@@ -469,7 +469,10 @@ export function AppDetailsView({ id }: { id: string }) {
                 </>
               )}
               <li>
-                Every app includes Pake's built-in site styles. Nativy does not block ads at the network level; use custom CSS to hide elements.
+                Every app includes Pake's built-in site styles.{" "}
+                {last?.runtime
+                  ? "Content blocking in the app's settings blocks ads and trackers; custom CSS hides anything else."
+                  : "Apps built with pake-cli don't block ads at the network level; use custom CSS to hide elements."}
               </li>
             </ul>
           </Card>

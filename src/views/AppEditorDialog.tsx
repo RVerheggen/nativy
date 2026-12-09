@@ -25,6 +25,7 @@ import {
   DEFAULT_OPTIONS,
   errorMessage,
   isBackendError,
+  madeFromRuntime,
   type AppInput,
   type AppOptions,
   type FieldIssue,
@@ -494,7 +495,7 @@ export function AppEditorDialog() {
                 {isOpen && (
                   <div className="disclosure__body" id={`group-${g.id}`}>
                     {g.id === "content" && (
-                      <ContentEditor form={form} setField={setField} messagesFor={messagesFor} />
+                      <ContentEditor form={form} setField={setField} messagesFor={messagesFor} runtime={madeFromRuntime(form, os, snapshot.settings)} />
                     )}
                     {basic.map((def) => (
                       <div key={def.key} className={isHalfWidth(def) ? "opt opt--half" : "opt"}>
@@ -544,21 +545,31 @@ function ContentEditor({
   form,
   setField,
   messagesFor,
+  runtime,
 }: {
   form: AppInput;
   setField: <K extends keyof AppInput>(key: K, value: AppInput[K]) => void;
   messagesFor: (field: string) => FieldMessage[];
+  /** The app is made from Nativy's runtime, not built with pake-cli. */
+  runtime: boolean;
 }) {
   return (
     <>
       <Callout tone="info" icon={<Info size={15} />}>
         Every app already includes Pake's built-in site styles, which hide promoted posts on X and YouTube's banner ad. Hide anything else with
-        CSS below. Nativy does not block ads or trackers at the network level.
+        CSS below.{" "}
+        {runtime
+          ? "To block ads and trackers, turn on Content blocking."
+          : "Apps built with pake-cli don't block ads or trackers at the network level."}
       </Callout>
       <Field
         label="Custom CSS"
         htmlFor="custom-css"
-        help="Applied to every page the app opens, before it first appears in apps made from Nativy's runtime. Works on sites that forbid inline styles."
+        help={
+          runtime
+            ? "Applied to every page the app opens, before it first appears, even on sites that forbid inline styles. @import rules load only where the site's security policy allows their address."
+            : "Applied to every page the app opens."
+        }
         messages={messagesFor("customCss")}
       >
         <Textarea

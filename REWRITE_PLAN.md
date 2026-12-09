@@ -366,7 +366,7 @@ Questions that came up while building phase 1 (same rule: the default was taken,
 
 Questions from phase 2 (same rule):
 
-13. **Custom CSS with `@import`.** A constructed stylesheet can't hold `@import` rules, so they become `<link>` elements, which load only where the site's Content-Security-Policy allows their address. The rest of the CSS is never blocked. Taken: that, and the editor help could say so. Owner: add the hint to the custom CSS editor.
+13. **Custom CSS with `@import`.** A constructed stylesheet can't hold `@import` rules, so they become `<link>` elements, which load only where the site's Content-Security-Policy allows their address. The rest of the CSS is never blocked. Taken: that, and the editor help could say so. Owner: add the hint to the custom CSS editor. Built 2026-12-10.
 14. **Deferred from phase 2:**
     - Showing the window before the page loads. It needs a first-paint signal and a saved background colour on Windows; start-up already equals pake-cli's. Owner: do this before the runtime ships; the other two can wait.
     - Extra IPC domains listed in the config.

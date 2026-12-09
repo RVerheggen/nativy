@@ -28,7 +28,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf build-essential pkg-config libxdo-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf build-essential pkg-config libxdo-dev xvfb
 
       - uses: actions/setup-node@v7
         with:
@@ -79,11 +79,15 @@ jobs:
           NATIVY_RUNTIME: ${{ github.workspace }}/src-tauri/resources/runtime/${{ runner.os == 'Windows' && 'nativy-runtime.exe' || 'nativy-runtime' }}
         run: cargo test --locked --lib runtimeapp::tests::makes_a_real_app_from_the_runtime -- --exact --ignored
 
-      # Makes an app from the runtime the build above bundled, starts it and
-      # checks it in the running page (REWRITE_PLAN.md phase 2).
+      # Makes apps from the runtime the build above bundled, starts them and
+      # has their pages report their checks (REWRITE_PLAN.md phases 2 and 3).
+      # WebView2 resolves *.localhost itself; WebKit asks the system.
+      - name: Test hostnames
+        if: runner.os != 'Windows'
+        run: echo "127.0.0.1 app.localhost www.app.localhost" | sudo tee -a /etc/hosts
+
       - name: Runtime end-to-end check
-        if: runner.os == 'Windows'
-        run: node scripts/e2e-runtime.mjs
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node scripts/e2e-runtime.mjs
 
       - name: Check the macOS signature
         if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''

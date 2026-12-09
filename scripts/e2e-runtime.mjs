@@ -1,53 +1,104 @@
-// End-to-end check of an app made from Nativy's runtime (REWRITE_PLAN.md
-// phase 2; the checks of FEATURE_AUDIT 13.3). Windows only for now.
+// End-to-end check of apps made from Nativy's runtime (REWRITE_PLAN.md
+// phases 2 and 3; the checks of FEATURE_AUDIT 13.3), on Windows, macOS and
+// Linux.
 //
-//   node scripts/e2e-runtime.mjs [path to nativy-runtime.exe]
+//   node scripts/e2e-runtime.mjs [path to the runtime binary]
 //
 // It serves a test page on app.localhost, makes an app for it the way Nativy
 // does (the ignored `e2e_runtime_app` test), leaves saved state from "older
-// settings" behind, starts the app with WebView2's DevTools port open, and
-// checks in the running page:
+// settings" behind and starts the app. The page runs the checks itself and
+// posts what it finds back to this server, so no browser debugging protocol
+// is needed (macOS and Linux webviews have none):
 //   - functions (IPC) work on www.app.localhost, a subdomain of the address;
 //   - custom CSS is there before the page's first script, under a strict
 //     Content-Security-Policy, and its @import rules load;
 //   - the window opens at the configured size in logical pixels;
 //   - a changed address and size win over the saved last page and window;
-//   - a changed Zoom setting wins over the remembered zoom, once;
-// then makes an app from a local folder and checks that it opens its own
+//   - a changed Zoom setting wins over the remembered zoom, once.
+// Then it makes an app from a local folder and checks that it opens its own
 // copy of the pages, with the files next to them, custom CSS and functions.
+//
+// macOS and Linux may need `app.localhost` and `www.app.localhost` in
+// /etc/hosts (CI adds them); Linux needs a display (CI uses xvfb-run).
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const runtime = resolve(process.argv[2] ?? join(root, "src-tauri", "resources", "runtime", "nativy-runtime.exe"));
+const os = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
+const runtime = resolve(process.argv[2] ?? join(root, "src-tauri", "resources", "runtime", os === "windows" ? "nativy-runtime.exe" : "nativy-runtime"));
 const PORT = 47613;
-const DEVTOOLS = 9333;
 const address = `http://app.localhost:${PORT}/start`;
+const report = `http://127.0.0.1:${PORT}/report`;
 
-if (process.platform !== "win32") {
-  console.log("e2e-runtime: Windows only for now; skipped.");
-  process.exit(0);
-}
+// Where the runtime keeps an app's saved state (`saved_state.rs`, the `dirs`
+// crate): the data folder and the config folder.
+const home = homedir();
+const dataBase = { windows: process.env.APPDATA, macos: join(home, "Library", "Application Support"), linux: process.env.XDG_DATA_HOME || join(home, ".local", "share") }[os];
+const configBase = { windows: process.env.APPDATA, macos: dataBase, linux: process.env.XDG_CONFIG_HOME || join(home, ".config") }[os];
+// Every folder an app's data can end up in, for the clean-up.
+const dataFolders = (id) =>
+  ({
+    windows: [join(process.env.APPDATA, id), join(process.env.LOCALAPPDATA, id)],
+    macos: ["Application Support", "Caches", "WebKit", "HTTPStorages", "Saved Application State"].map((f) => join(home, "Library", f, f === "Saved Application State" ? `${id}.savedState` : id)),
+    linux: [join(dataBase, id), join(configBase, id), join(process.env.XDG_CACHE_HOME || join(home, ".cache"), id)],
+  })[os];
 
-// The test page. `/start` sends the app on to www., as many sites do. The
-// head script runs before anything else of the page's own.
+// The test page. `/start` sends the app on to www., as many sites do. Its
+// first script sets a strict policy (styles only from the site's own files)
+// and reads the custom CSS before anything else of the page's own runs.
+// Then it checks, reports to /report and reloads itself through the steps.
 const CSP = "default-src 'self'; style-src 'self'; script-src 'self' 'unsafe-inline'";
 const page = `<!doctype html><html><head><title>Nativy E2E</title>
-<script>{ const meta = document.createElement("meta"); meta.httpEquiv = "Content-Security-Policy"; meta.content = ${JSON.stringify(CSP)}; document.head.append(meta); }
-window.__probeAtHead = getComputedStyle(document.documentElement).getPropertyValue("--nativy-probe").trim();
-window.__violations = [];
-document.addEventListener("securitypolicyviolation", (e) => window.__violations.push(e.violatedDirective + " " + (e.blockedURI || "inline")));
+<script>
+{ const meta = document.createElement("meta"); meta.httpEquiv = "Content-Security-Policy"; meta.content = ${JSON.stringify(CSP)}; document.head.append(meta); }
+const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const probeAtHead = css("--nativy-probe");
+const violations = [];
+document.addEventListener("securitypolicyviolation", (e) => violations.push(e.violatedDirective + " " + (e.blockedURI || "inline")));
+let pageStyleBlocked = null;
 document.addEventListener("DOMContentLoaded", () => {
   const s = document.createElement("style");
   s.textContent = ":root { --page-style: 1 }";
   document.head.append(s);
-  window.__pageStyleBlocked = !s.sheet;
-});</script>
+  pageStyleBlocked = !s.sheet;
+});
+const send = (data) => fetch("/report", { method: "POST", body: JSON.stringify(data) });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+window.addEventListener("load", async () => {
+  const step = Number(sessionStorage.getItem("nativy-e2e-step") || "0");
+  try {
+    if (step === 0) {
+      let imported = false;
+      for (let i = 0; i < 40 && !(imported = css("--nativy-import") === "1"); i++) await sleep(250);
+      const invoke = window.__PAKE_NATIVE__ && window.__PAKE_NATIVE__.core && window.__PAKE_NATIVE__.core.invoke;
+      const ipc = invoke ? await invoke("set_zoom", { percent: 100 }).then(() => "ok", (e) => String(e)) : "no __PAKE_NATIVE__";
+      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], imported, ipc });
+      // The setting is 100. A remembered zoom from an older setting (90)
+      // gives way once; a zoom chosen since then is kept.
+      localStorage.setItem("nativyZoomSetting", "90");
+      localStorage.setItem("htmlZoom", "70%");
+    } else if (step === 1) {
+      await send({ step, zoom: localStorage.getItem("htmlZoom") });
+      localStorage.setItem("htmlZoom", "80%");
+    } else {
+      await send({ step, zoom: localStorage.getItem("htmlZoom") });
+      return;
+    }
+    sessionStorage.setItem("nativy-e2e-step", String(step + 1));
+    location.reload();
+  } catch (error) {
+    send({ step, error: String(error) });
+  }
+});
+</script>
 </head><body><p>Nativy end-to-end page</p></body></html>`;
+
+const reports = [];
+let reported = () => {};
 const server = createServer((req, res) => {
   if (req.url === "/start") {
     res.writeHead(302, { Location: `http://www.app.localhost:${PORT}/page` });
@@ -57,10 +108,22 @@ const server = createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/css" });
     return res.end(":root { --nativy-import: 1; }");
   }
-  // Styles only from the site's own files: no <style> elements. As a header,
-  // and again from the page's first script, because filtering proxies such
-  // as AdGuard rewrite the header and any <meta> policy to allow inline
-  // styles; one built by a script they do not see.
+  if (req.url === "/report" && req.method === "POST") {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      try {
+        reports.push(JSON.parse(body));
+        reported();
+      } catch (_) {}
+      res.writeHead(204, { "Access-Control-Allow-Origin": "*" });
+      res.end();
+    });
+    return;
+  }
+  // As a header too. Filtering proxies such as AdGuard rewrite the header
+  // (and any <meta> policy) to allow inline styles, but not the policy the
+  // page's script adds.
   res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": CSP });
   res.end(page);
 });
@@ -86,6 +149,8 @@ try {
   server.close();
   for (const app of made) await removeApp(app);
 }
+console.log(failures ? `${failures} check(s) failed.` : "All checks passed.");
+process.exit(failures ? 1 : 0);
 
 // An app for the test page, with saved state from older settings.
 async function webApp() {
@@ -93,48 +158,33 @@ async function webApp() {
 
   // State an older version of the app's settings left: another address, a
   // last page there, and a 500 x 400 window.
-  const appData = join(process.env.APPDATA, app.identifier);
-  mkdirSync(appData, { recursive: true });
+  mkdirSync(join(dataBase, app.identifier), { recursive: true });
+  mkdirSync(join(configBase, app.identifier), { recursive: true });
   writeFileSync(
-    join(appData, "nativy-settings.json"),
+    join(dataBase, app.identifier, "nativy-settings.json"),
     JSON.stringify({ url: `http://app.localhost:${PORT}/old`, width: 500, height: 400, maximize: false, decorated: true }),
   );
-  writeFileSync(join(appData, "last-url.txt"), `http://www.app.localhost:${PORT}/old-page`);
+  writeFileSync(join(dataBase, app.identifier, "last-url.txt"), `http://www.app.localhost:${PORT}/old-page`);
   writeFileSync(
-    join(appData, ".window-state.json"),
+    join(configBase, app.identifier, ".window-state.json"),
     JSON.stringify({ pake: { width: 500, height: 400, x: 40, y: 40, prev_x: 40, prev_y: 40, maximized: false, visible: true, decorated: true, fullscreen: false } }),
   );
 
-  const { cdp, run } = await launch(app, DEVTOOLS);
-  await waitFor(() => run(`document.readyState === "complete" && location.pathname === "/page"`), "the page to load");
-
-  const href = await run("location.href");
-  check("opens the configured address, not the old last page", href === `http://www.app.localhost:${PORT}/page`, href);
+  launch(app);
+  const first = await waitForReport(app, (r) => r.step === 0, "the page's checks");
+  if (first.error) throw new Error(`the page failed: ${first.error}`);
+  check("opens the configured address, not the old last page", first.href === `http://www.app.localhost:${PORT}/page`, first.href);
   // The page's own <style> elements must be blocked, or the CSP checks prove nothing.
-  const blocked = await run("window.__pageStyleBlocked");
-  check("the page's Content-Security-Policy is in force", blocked === true, JSON.stringify(await run("window.__violations")));
-  const probe = await run("window.__probeAtHead");
-  check("custom CSS is there before the page's first script", probe === "1", JSON.stringify(probe));
-  const size = await run("[innerWidth, innerHeight]");
-  check("opens at 900 x 640 logical pixels, not the old saved size", Math.abs(size[0] - 900) <= 1 && Math.abs(size[1] - 640) <= 1, size.join(" x "));
-  await waitFor(
-    () => run(`getComputedStyle(document.documentElement).getPropertyValue("--nativy-import").trim() === "1"`),
-    "the custom CSS's @import",
-    10,
-  ).then(() => check("custom CSS's @import rules load", true), (e) => check("custom CSS's @import rules load", false, e.message));
-  const ipc = await run(`window.__PAKE_NATIVE__.core.invoke("set_zoom", { percent: 100 }).then(() => "ok", (e) => String(e))`);
-  check("functions work on www., a subdomain of the address", ipc === "ok", ipc);
-
-  // The setting is 100. A remembered zoom from an older setting (90) gives
-  // way once; a zoom chosen since then is kept.
-  await run(`localStorage.setItem("nativyZoomSetting", "90"); localStorage.setItem("htmlZoom", "70%")`);
-  await reload(cdp, run);
-  const reset = await run(`localStorage.getItem("htmlZoom")`);
-  check("a changed Zoom setting wins over the remembered zoom", reset === "100%", reset);
-  await run(`localStorage.setItem("htmlZoom", "80%")`);
-  await reload(cdp, run);
-  const kept = await run(`localStorage.getItem("htmlZoom")`);
-  check("zoom chosen since the setting changed is kept", kept === "80%", kept);
+  check("the page's Content-Security-Policy is in force", first.pageStyleBlocked === true, JSON.stringify(first.violations));
+  check("custom CSS is there before the page's first script", first.probeAtHead === "1", JSON.stringify(first.probeAtHead));
+  const [w, h] = first.size;
+  check("opens at 900 x 640 logical pixels, not the old saved size", Math.abs(w - 900) <= 1 && Math.abs(h - 640) <= 1, `${w} x ${h}`);
+  check("custom CSS's @import rules load", first.imported === true);
+  check("functions work on www., a subdomain of the address", first.ipc === "ok", first.ipc);
+  const reset = await waitForReport(app, (r) => r.step === 1, "the reload after a changed Zoom setting");
+  check("a changed Zoom setting wins over the remembered zoom", reset.zoom === "100%", reset.zoom ?? reset.error);
+  const kept = await waitForReport(app, (r) => r.step === 2, "the reload after zooming");
+  check("zoom chosen since the setting changed is kept", kept.zoom === "80%", kept.zoom ?? kept.error);
   await stop(app);
 }
 
@@ -147,7 +197,15 @@ async function localApp() {
     join(pages, "index.html"),
     `<!doctype html><html><head><title>Local</title>
 <script>window.__probeAtHead = getComputedStyle(document.documentElement).getPropertyValue("--nativy-probe").trim();</script>
-<script src="app.js"></script></head><body><img id="pic" src="img/dot.svg"></body></html>`,
+<script src="app.js"></script></head><body><img id="pic" src="img/dot.svg">
+<script>
+window.addEventListener("load", async () => {
+  const invoke = window.__PAKE_NATIVE__ && window.__PAKE_NATIVE__.core && window.__PAKE_NATIVE__.core.invoke;
+  const ipc = invoke ? await invoke("set_zoom", { percent: 100 }).then(() => "ok", (e) => String(e)) : "no __PAKE_NATIVE__";
+  const data = { local: true, href: location.href, script: window.__scriptNextToPage === true, image: document.getElementById("pic").naturalWidth, probe: window.__probeAtHead, ipc };
+  fetch(${JSON.stringify(report)}, { method: "POST", mode: "no-cors", body: JSON.stringify(data) });
+});
+</script></body></html>`,
   );
   writeFileSync(join(pages, "app.js"), "window.__scriptNextToPage = true;");
   writeFileSync(join(pages, "img", "dot.svg"), `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>`);
@@ -155,17 +213,14 @@ async function localApp() {
   // The app has its own copy: the original can go.
   rmSync(pages, { recursive: true, force: true });
 
-  const { run } = await launch(app, DEVTOOLS + 1);
-  await waitFor(() => run(`document.readyState === "complete"`), "the local page to load");
-  const href = await run("location.href");
-  // Tauri opens index.html as the site's root.
-  check("a local app opens its entry page from its own folder", /^https?:\/\/tauri\.localhost\/(index\.html)?$/.test(href), href);
-  const loaded = await run(`[window.__scriptNextToPage === true, document.getElementById("pic").naturalWidth]`);
-  check("files next to the page load", loaded[0] === true && loaded[1] === 8, JSON.stringify(loaded));
-  const probe = await run("window.__probeAtHead");
-  check("custom CSS is there before a local page's first script", probe === "1", JSON.stringify(probe));
-  const ipc = await run(`window.__PAKE_NATIVE__.core.invoke("set_zoom", { percent: 100 }).then(() => "ok", (e) => String(e))`);
-  check("functions work on a local page", ipc === "ok", ipc);
+  launch(app);
+  const found = await waitForReport(app, (r) => r.local, "the local page's checks");
+  // Tauri opens index.html as the site's root: http://tauri.localhost/ on
+  // Windows, tauri://localhost/ elsewhere.
+  check("a local app opens its entry page from its own folder", /^(https?:\/\/tauri\.localhost|tauri:\/\/localhost)\/(index\.html)?$/.test(found.href), found.href);
+  check("files next to the page load", found.script === true && found.image === 8, JSON.stringify([found.script, found.image]));
+  check("custom CSS is there before a local page's first script", found.probe === "1", JSON.stringify(found.probe));
+  check("functions work on a local page", found.ipc === "ok", found.ipc);
   await stop(app);
 }
 
@@ -177,51 +232,64 @@ function makeApp(env) {
   const result = spawnSync(
     "cargo",
     ["test", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), "--no-default-features", "--lib", "runtimeapp::tests::e2e_runtime_app", "--", "--exact", "--ignored", "--nocapture"],
-    { stdio: "inherit", shell: true, env: { ...process.env, NATIVY_RUNTIME: runtime, NATIVY_E2E_DIR: work, ...env } },
+    { stdio: "inherit", shell: os === "windows", env: { ...process.env, NATIVY_RUNTIME: runtime, NATIVY_E2E_DIR: work, ...env } },
   );
   if (result.status !== 0) throw new Error("making the app failed");
-  return Object.assign(app, JSON.parse(readFileSync(join(work, "app.json"), "utf8")));
-}
-
-// Start the app with its DevTools port open, and connect to its page.
-async function launch(app, port) {
-  app.process = spawn(app.exe, [], {
-    stdio: "ignore",
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
-  });
-  let exited = null;
-  app.process.on("exit", (code) => (exited = code));
-  let cdp;
-  try {
-    cdp = app.cdp = await connect(port);
-  } catch (error) {
-    throw new Error(`${error.message}. ${diagnose(app, exited)}`);
+  Object.assign(app, JSON.parse(readFileSync(join(work, "app.json"), "utf8")));
+  // A macOS bundle's program, started directly so it can be stopped.
+  if (os === "macos") {
+    const programs = join(app.exe, "Contents", "MacOS");
+    app.program = join(programs, readdirSync(programs)[0]);
+  } else {
+    app.program = app.exe;
   }
-  const run = (expression) => cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }).then((r) => r.result?.value);
-  return { cdp, run };
+  return app;
 }
 
-// Why an app never showed its page: an exit, a start-up error (the runtime
-// also shows it in a message box, which waits), or the windows it has.
-function diagnose(app, exited) {
-  const lines = [exited === null ? "The app is still running." : `The app exited with code ${exited}.`];
+function launch(app) {
+  app.exited = null;
+  app.process = spawn(app.program, [], { stdio: "ignore" });
+  app.process.on("exit", (code) => (app.exited = code));
+}
+
+// The first report `test` accepts, waiting up to `seconds` (WebView2 and
+// WebKit can be slow to start the first time on a fresh machine).
+async function waitForReport(app, test, what, seconds = 60) {
+  const end = Date.now() + seconds * 1000;
+  for (;;) {
+    const found = reports.find(test);
+    if (found) return found;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}. ${diagnose(app)}`);
+    await new Promise((r) => {
+      reported = r;
+      setTimeout(r, 500);
+    });
+  }
+}
+
+// Why an app never reported: an exit, a start-up error (on Windows also in
+// a message box, which waits), or the windows it has.
+function diagnose(app) {
+  const lines = [app.exited === null ? "The app is still running." : `The app exited with code ${app.exited}.`];
+  // `last-error.txt` sits next to app.json, but in the data folder for a
+  // macOS bundle (the runtime's `report_dir`).
+  const reportDir = os === "macos" ? join(dataBase, app.identifier, "nativy") : join(dirname(app.exe), "nativy");
   for (const file of ["last-error.txt", "last-warnings.txt"]) {
-    try {
-      lines.push(`${file}: ${readFileSync(join(dirname(app.exe), "nativy", file), "utf8").trim()}`);
-    } catch (_) {}
+    if (existsSync(join(reportDir, file))) lines.push(`${file}: ${readFileSync(join(reportDir, file), "utf8").trim()}`);
   }
-  const tasks = spawnSync("tasklist", ["/v", "/fo", "csv", "/fi", `IMAGENAME eq ${basename(app.exe)}`], { encoding: "utf8" });
-  const rows = (out) => out.trim().split(/\r?\n/).slice(1);
-  const titles = rows(tasks.stdout).map((row) => row.split('","').pop()?.replace(/"\s*$/, ""));
-  lines.push(`Its windows: ${titles.join("; ") || "none"}`);
-  const webviews = spawnSync("tasklist", ["/fo", "csv", "/fi", "IMAGENAME eq msedgewebview2.exe"], { encoding: "utf8" });
-  lines.push(`WebView2 processes: ${rows(webviews.stdout).filter((row) => row.startsWith('"')).length}`);
+  if (os === "windows") {
+    const tasks = spawnSync("tasklist", ["/v", "/fo", "csv", "/fi", `IMAGENAME eq ${basename(app.exe)}`], { encoding: "utf8" });
+    const rows = (out) => out.trim().split(/\r?\n/).slice(1);
+    const titles = rows(tasks.stdout).map((row) => row.split('","').pop()?.replace(/"\s*$/, ""));
+    lines.push(`Its windows: ${titles.join("; ") || "none"}`);
+    const webviews = spawnSync("tasklist", ["/fo", "csv", "/fi", "IMAGENAME eq msedgewebview2.exe"], { encoding: "utf8" });
+    lines.push(`WebView2 processes: ${rows(webviews.stdout).filter((row) => row.startsWith('"')).length}`);
+  }
+  lines.push(`Reports so far: ${JSON.stringify(reports)}`);
   return lines.join(" ");
 }
 
 async function stop(app) {
-  app.cdp?.close();
-  app.cdp = null;
   if (app.process) {
     app.process.kill();
     app.process = null;
@@ -229,69 +297,17 @@ async function stop(app) {
   }
 }
 
-// Nativy's own removal (folder, shortcut, uninstall entry), then the app's
-// data: saved state, and the WebView2 profile.
+// Nativy's own removal (folder or bundle, shortcut or menu entry, uninstall
+// entry), then the app's data: saved state and the webview's profile.
 async function removeApp(app) {
   await stop(app);
   spawnSync(
     "cargo",
     ["test", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), "--no-default-features", "--lib", "runtimeapp::tests::e2e_runtime_app_removed", "--", "--exact", "--ignored"],
-    { stdio: "ignore", shell: true, env: { ...process.env, NATIVY_E2E_DIR: app.work } },
+    { stdio: "ignore", shell: os === "windows", env: { ...process.env, NATIVY_E2E_DIR: app.work } },
   );
   rmSync(app.work, { recursive: true, force: true });
-  for (const base of app.identifier ? [process.env.APPDATA, process.env.LOCALAPPDATA] : []) {
-    rmSync(join(base, app.identifier), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  for (const folder of app.identifier ? dataFolders(app.identifier) : []) {
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
-}
-
-console.log(failures ? `${failures} check(s) failed.` : "All checks passed.");
-process.exit(failures ? 1 : 0);
-
-async function waitFor(test, what, seconds = 30) {
-  const end = Date.now() + seconds * 1000;
-  for (;;) {
-    try {
-      if (await test()) return;
-    } catch (_) {}
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 250));
-  }
-}
-
-async function reload(cdp, run) {
-  await cdp.send("Page.reload", {});
-  await new Promise((r) => setTimeout(r, 500));
-  await waitFor(() => run(`document.readyState === "complete"`), "the reload");
-}
-
-// A minimal DevTools client for the app's page.
-async function connect(port) {
-  let target;
-  await waitFor(async () => {
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-    target = targets.find((t) => t.type === "page" && t.url.startsWith("http"));
-    return target;
-  }, "the app's DevTools port", 60);
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r, j) => {
-    ws.addEventListener("open", r, { once: true });
-    ws.addEventListener("error", j, { once: true });
-  });
-  let next = 1;
-  const pending = new Map();
-  ws.addEventListener("message", (m) => {
-    const data = JSON.parse(m.data);
-    if (pending.has(data.id)) {
-      pending.get(data.id)(data.result ?? {});
-      pending.delete(data.id);
-    }
-  });
-  return {
-    send(method, params) {
-      const id = next++;
-      ws.send(JSON.stringify({ id, method, params }));
-      return new Promise((r) => pending.set(id, r));
-    },
-    close: () => ws.close(),
-  };
 }

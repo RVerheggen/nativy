@@ -1,10 +1,10 @@
 import { useMemo, useState, type RefObject } from "react";
-import { LayoutGrid, List, Plus, RefreshCw, Search } from "lucide-react";
+import { ArrowRightLeft, LayoutGrid, List, Plus, RefreshCw, Search } from "lucide-react";
 import { ApplicationGrid, EmptyState, ShortcutHint, type AppActions } from "../components/app";
 import { Button, Callout, IconButton, Input } from "../components/controls";
 import { useStore } from "../lib/store";
 import { modKey } from "../lib/format";
-import type { AppEntry } from "../lib/types";
+import { canMoveToRuntime, type AppEntry } from "../lib/types";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
 const LAYOUT_KEY = "nativy.layout";
@@ -37,14 +37,37 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
     unqueue: (id) => void cancelBuild(id).catch(() => {}),
   };
 
+  // Apps already building or waiting to build are left out.
+  const waiting = (a: AppEntry) => snapshot.building?.appId === a.id || snapshot.queue.includes(a.id);
   // Apps made from another runtime than the one this Nativy brings: its
   // version ends in a hash of the runtime's source, so any change counts.
   const outdated = snapshot.settings.buildWithPakeCli
     ? []
-    : apps.filter((a) => a.lastBuild?.ok && a.lastBuild.runtime && a.lastBuild.runtimeVersion !== snapshot.runtimeVersion);
+    : apps.filter((a) => a.lastBuild?.ok && a.lastBuild.runtime && a.lastBuild.runtimeVersion !== snapshot.runtimeVersion && !waiting(a));
+  // Apps still built with pake-cli that the runtime can make.
+  const movable = apps.filter((a) => !waiting(a) && canMoveToRuntime(a, snapshot.platform.os, snapshot.settings));
   const updateApps = () => {
-    for (const app of outdated) void buildApp(app.id).catch(() => {});
+    for (const app of [...outdated, ...movable]) void buildApp(app.id).catch(() => {});
   };
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const banner =
+    movable.length === 0
+      ? {
+          title: `${count(outdated.length, "app uses", "apps use")} an older runtime`,
+          text: "This version of Nativy brings an updated runtime. Updating remakes each app in a moment; its logins and settings stay.",
+          action: "Update apps",
+        }
+      : outdated.length === 0
+        ? {
+            title: `${count(movable.length, "app is", "apps are")} still built with pake-cli`,
+            text: "Moving makes each app again from Nativy's runtime, in a moment and without build tools. Its sign-ins and settings come along, and its page then offers to remove the old copy.",
+            action: "Move to the new runtime",
+          }
+        : {
+            title: `${count(outdated.length + movable.length, "app", "apps")} can be updated`,
+            text: `${count(outdated.length, "uses", "use")} an older runtime and ${count(movable.length, "is", "are")} still built with pake-cli. Updating makes each again from Nativy's runtime in a moment; sign-ins and settings stay, and an app moved from pake-cli then offers to remove its old copy.`,
+            action: "Update apps",
+          };
 
   const setLayoutPersist = (l: "list" | "grid") => {
     setLayout(l);
@@ -84,18 +107,12 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
         </EmptyState>
       ) : (
         <>
-          {outdated.length > 0 && (
-            <Callout
-              icon={<RefreshCw size={16} />}
-              title={outdated.length === 1 ? "1 app uses an older runtime" : `${outdated.length} apps use an older runtime`}
-            >
-              <p>
-                This version of Nativy brings an updated runtime. Updating remakes each app in a moment; its logins and settings stay.
-                Close the apps first.
-              </p>
+          {(outdated.length > 0 || movable.length > 0) && (
+            <Callout icon={movable.length ? <ArrowRightLeft size={16} /> : <RefreshCw size={16} />} title={banner.title}>
+              <p>{banner.text} Close the apps first.</p>
               <div style={{ marginTop: 8 }}>
-                <Button size="sm" variant="primary" icon={<RefreshCw size={14} />} onClick={updateApps}>
-                  Update apps
+                <Button size="sm" variant="primary" icon={movable.length ? <ArrowRightLeft size={14} /> : <RefreshCw size={14} />} onClick={updateApps}>
+                  {banner.action}
                 </Button>
               </div>
             </Callout>

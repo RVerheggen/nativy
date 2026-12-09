@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRightLeft,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -25,7 +26,7 @@ import { ConfirmDialog, DropdownMenu, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
 import { buildSteps, type BuildStep } from "../lib/buildSteps";
 import { displayUrl, formatBytes, formatDuration, formatRelative } from "../lib/format";
-import { DEFAULT_OPTIONS, errorMessage, madeFromRuntime, type AppEntry, type AppProblems, type OldCopy, type OS } from "../lib/types";
+import { DEFAULT_OPTIONS, canMoveToRuntime, errorMessage, madeFromRuntime, type AppEntry, type AppProblems, type OldCopy, type OS } from "../lib/types";
 import { OPTIONS, PLATFORM_LABEL, platformBadge } from "../lib/options";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
@@ -211,6 +212,27 @@ export function AppDetailsView({ id }: { id: string }) {
 
       <div className="detail-grid">
         <div className="stack">
+          {canMoveToRuntime(app, os, snapshot.settings) && !building && !queued && (
+            <Callout icon={<ArrowRightLeft size={16} />} title="Built with pake-cli">
+              <p>
+                Moving makes {app.name} again from Nativy's runtime, in a moment and without build tools. Its sign-ins and settings come along.
+                Close the app first.
+              </p>
+              <div style={{ marginTop: 8 }}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<ArrowRightLeft size={14} />}
+                  onClick={() => {
+                    stickToBottom.current = true;
+                    void buildApp(app.id).catch(() => {});
+                  }}
+                >
+                  Move to the new runtime
+                </Button>
+              </div>
+            </Callout>
+          )}
           {app.status === "outdated" && !building && (
             <Callout tone="warning" icon={<AlertTriangle size={16} />} title="Settings changed since the last build">
               Rebuild to apply them. Launch still opens the previous build.

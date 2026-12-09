@@ -230,6 +230,7 @@ export function createMockBackend(): Backend {
       },
     }));
     doneListeners.forEach((l) => l({ app: updated, ok, cancelled }));
+    void pump();
   }
 
   async function simulateBuild(app: AppEntry) {

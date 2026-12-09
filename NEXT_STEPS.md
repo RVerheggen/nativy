@@ -26,6 +26,7 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
 ## Phase 5: Nativy UI (started)
 - **Update apps:** each runtime app records the runtime version (`runtimeapp::RUNTIME_VERSION`, from the runtime's Cargo.toml) in its build record and `app.json`; the Applications page offers to remake apps made from another version. Checked in the browser preview with the mock backend.
 - **Sign-ins carry over** from a pake-cli app's profile on its first make from the runtime (`appdata::carry_over_profile`; a copy, without caches).
+- **Move to the new runtime (§9, built 2026-12-10, default design):** apps last built with pake-cli that the runtime can make (`canMoveToRuntime` in `types.ts`) get an offer on the Applications page (one banner, merged with Update apps when both apply) and on their own page. Moving is a rebuild: sign-ins carry over, and the page then offers to remove the old copy. Apps building or queued are left out of the banner.
 - Settings (built 2026-12-10, default design): an "Apps" section (site icons, notify) and one "pake-cli (legacy)" section with the switch on top; with it off, the output folder, pake-cli source, mirrors, build tools check and build cache fold away behind "Show pake-cli settings", and the check runs only once they are shown. Hints now say "Check the build tools under pake-cli in Settings".
 
 ## Next
@@ -39,6 +40,7 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
 ## Questions for the owner (deferred)
 - The manual Mac check needs a real Mac: when can you do it?
 - The progress step (item 5 above): is a checklist of what was done, with the log behind "Show full log", the design you want? Alternatives: a single line ("Made in 0.4 s") with the details folded away, or keep the log open as before.
+- Move to the new runtime: offered on the Applications page and each app's page, with no way to dismiss it. Should it be dismissable ("Keep with pake-cli") or move apps without asking?
 - Settings: is folding the pake-cli settings away (while Build with pake-cli is off) what you want, or should they stay visible?
 - REWRITE_PLAN.md §13: every decision taken so far was put to the owner and answered (items 2 to 26); none is open but item 5 (export formats) and item 11 (local test failures, nothing to decide).
 

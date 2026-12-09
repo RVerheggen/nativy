@@ -223,6 +223,13 @@ export function madeFromRuntime(app: Pick<AppEntry, "source" | "options">, os: O
   return ["windows", "macos", "linux"].includes(os) && !settings.buildWithPakeCli && !app.options.wasm && !app.options.debug;
 }
 
+/** Built with pake-cli, and made from the runtime when built again: Nativy
+ *  offers to move it (REWRITE_PLAN.md section 9). Its sign-ins come along
+ *  (`appdata::carry_over_profile`); its page then offers to remove the old copy. */
+export function canMoveToRuntime(app: AppEntry, os: OS, settings: Settings): boolean {
+  return !!app.lastBuild?.ok && !app.lastBuild.runtime && madeFromRuntime(app, os, settings);
+}
+
 export interface Snapshot {
   apps: AppEntry[];
   settings: Settings;

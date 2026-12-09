@@ -39,13 +39,14 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
    - **Show** them on the app's page as a notice ("An older copy made with pake-cli is still installed"), one **Remove** button each, the same card style as the problems list (`app_problems`).
    - Tests: the finding logic with fake registry rows, bundles and packages; nothing that uninstalls in CI.
 3. **The runtime version, derived automatically (§13 item 18, decided).** Replace the Cargo.toml-based `RUNTIME_VERSION` with a hash of the runtime's source (its `src`, `build.rs`, `Cargo.toml`/`Cargo.lock`, `tauri.conf.json`, injected scripts and `filters/`), computed at build time, so every runtime change makes **Update apps** offer a remake. Keep the readable Cargo version for display. Apps already made record `0.1.0`: the first hashed version counts as newer, which is fine.
-4. The rest of phase 5: the build log as a short progress step for runtime apps (screen design for the owner to decide).
-5. The manual Mac check (above).
+4. **Also phase 5, from the owner's answers:** convert SVG, WebP, JPEG and ICNS icons for the exe and bundle (§13 item 9); a one-line hint under the custom CSS editor that `@import` rules may be blocked by a site's policy (item 13); and, before the runtime ships, show the window before the page loads (item 14).
+5. The rest of phase 5: the build log as a short progress step for runtime apps (screen design for the owner to decide).
+6. The manual Mac check (above).
 
 ## Questions for the owner (deferred)
 - Run the e2e locally again (opens two app windows briefly) to see the blocking checks on this PC, or rely on CI?
 - The manual Mac check needs a real Mac: when can you do it?
-- REWRITE_PLAN.md §13 items 15 to 17 were confirmed by the owner, and 18 and 19 decided.
+- REWRITE_PLAN.md §13: every decision taken so far was put to the owner and answered (items 2 to 26); none is open but item 5 (export formats) and item 11 (local test failures, nothing to decide).
 
 The e2e script opens app windows, which take focus: **ask the owner before running it locally.**
 

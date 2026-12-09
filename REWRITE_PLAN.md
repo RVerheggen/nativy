@@ -349,26 +349,26 @@ Pake released **V3.22.0** on 2026-12-07, two weeks after our V3.21.0 base. It ha
 Work went on with the recommended answer for each question below. Each can still change; the **Taken** note says what was built.
 
 1. **Monorepo or a separate repo** for the runtime. Recommended: a `runtime/` folder in this repo. **Taken:** `runtime/`.
-2. **Where apps are installed:** per user by default, as in section 5, or let the user pick a folder. **Taken:** per user, `%LOCALAPPDATA%\Programs\Nativy Apps` on Windows; no folder choice yet.
-3. **The runtime's name** in the About window and in process names: for example `Nativy Runtime`, with the binary named after each app. **Taken:** the crate and binary are `nativy-runtime`; each app's exe, process and window carry the app's own name.
-4. **Minimum versions:** macOS 14 (as Pake), Windows 10 21H2+ with WebView2, and WebKitGTK 4.1. **Taken:** as proposed; nothing checks them yet.
+2. **Where apps are installed:** per user by default, as in section 5, or let the user pick a folder. **Taken:** per user, `%LOCALAPPDATA%\Programs\Nativy Apps` on Windows; no folder choice yet. Confirmed by the owner.
+3. **The runtime's name** in the About window and in process names: for example `Nativy Runtime`, with the binary named after each app. **Taken:** the crate and binary are `nativy-runtime`; each app's exe, process and window carry the app's own name. Confirmed by the owner.
+4. **Minimum versions:** macOS 14 (as Pake), Windows 10 21H2+ with WebView2, and WebKitGTK 4.1. **Taken:** as proposed; nothing checks them yet. Confirmed by the owner: no check.
 5. **The export formats** wanted later: portable zip, dmg, or none. **Open.** Until then a Windows app made from the runtime has no installer to share; **Build with pake-cli** still makes one.
 6. **Start the spike (phase 0)** now, on this branch. **Done.**
 
 Questions that came up while building phase 1 (same rule: the default was taken, to be confirmed):
 
-7. **How far the IPC grant reaches.** Taken: the configured host without `www.`, plus its subdomains, plus https for an http address. Not the whole registrable domain (`app.example.com` doesn't grant `example.com`). Since the V3.22.0 merge it never crosses a public suffix, checked with the `psl` crate as upstream does: `www.github.io` keeps its `www.`. Wider if sign-ins on a parent domain need it?
-8. **What still goes through pake-cli on Windows:** apps that open a local file, WebAssembly apps (they need COOP/COEP headers set at compile time) and debug builds. Taken: they fall back to pake-cli, and the log says why. **Local-file apps moved to the runtime on 2026-12-09:** Nativy copies the pages into `nativy/site` (a folder whole, a file alone or with its folder, as pake-cli does; links skipped), and the runtime serves them with upstream's `local_site.rs`.
-9. **Icons in SVG, WebP, JPEG or ICNS** aren't converted for the exe yet, so those apps keep the runtime's icon. Taken: leave them for phase 5, since Nativy's site icons and monograms are PNG.
-10. **Removing an app keeps its data** (sign-ins, settings), both from Nativy's Delete (unless **Reset app data** is ticked) and from Windows' Settings > Apps. Taken: keep it, as a browser keeps a profile.
+7. **How far the IPC grant reaches.** Taken: the configured host without `www.`, plus its subdomains, plus https for an http address. Not the whole registrable domain (`app.example.com` doesn't grant `example.com`). Since the V3.22.0 merge it never crosses a public suffix, checked with the `psl` crate as upstream does: `www.github.io` keeps its `www.`. Wider if sign-ins on a parent domain need it? Confirmed by the owner.
+8. **What still goes through pake-cli on Windows:** apps that open a local file, WebAssembly apps (they need COOP/COEP headers set at compile time) and debug builds. Taken: they fall back to pake-cli, and the log says why. **Local-file apps moved to the runtime on 2026-12-09:** Nativy copies the pages into `nativy/site` (a folder whole, a file alone or with its folder, as pake-cli does; links skipped), and the runtime serves them with upstream's `local_site.rs`. Confirmed by the owner: keep the fallback.
+9. **Icons in SVG, WebP, JPEG or ICNS** aren't converted for the exe yet, so those apps keep the runtime's icon. Taken: leave them for phase 5, since Nativy's site icons and monograms are PNG. Owner: convert them in phase 5.
+10. **Removing an app keeps its data** (sign-ins, settings), both from Nativy's Delete (unless **Reset app data** is ticked) and from Windows' Settings > Apps. Taken: keep it, as a browser keeps a profile. Confirmed by the owner.
 11. **Three `invoke.rs` tests** carried over from Pake fail on this PC (local-server redirect and cookie tests). Unmodified Pake fails them here too, so it's the machine, not the fork. Taken: leave them; CI shows whether they pass on a clean runner.
 12. **The macOS runtime build** (universal binary) is left for phase 3, with macOS creation.
 
 Questions from phase 2 (same rule):
 
-13. **Custom CSS with `@import`.** A constructed stylesheet can't hold `@import` rules, so they become `<link>` elements, which load only where the site's Content-Security-Policy allows their address. The rest of the CSS is never blocked. Taken: that, and the editor help could say so.
+13. **Custom CSS with `@import`.** A constructed stylesheet can't hold `@import` rules, so they become `<link>` elements, which load only where the site's Content-Security-Policy allows their address. The rest of the CSS is never blocked. Taken: that, and the editor help could say so. Owner: add the hint to the custom CSS editor.
 14. **Deferred from phase 2:**
-    - Showing the window before the page loads. It needs a first-paint signal and a saved background colour on Windows; start-up already equals pake-cli's.
+    - Showing the window before the page loads. It needs a first-paint signal and a saved background colour on Windows; start-up already equals pake-cli's. Owner: do this before the runtime ships; the other two can wait.
     - Extra IPC domains listed in the config.
     - One shared shortcut parser list (the runtime's) instead of the copies in `validate.rs` and `validation.ts`. The runtime now reports a bad shortcut, which Nativy shows on the app's page.
 15. **Start-up error dialogs on macOS and Linux** use the system's own tools (`osascript`; `zenity`, else `kdialog`) rather than a GUI library in the runtime. A Linux desktop with neither shows nothing; `last-error.txt` and Nativy's card still say why. Taken: that. Confirmed by the owner.
@@ -376,6 +376,13 @@ Questions from phase 2 (same rule):
 17. **Sign-ins when moving to the runtime** are copied, not moved, without the caches, so the old pake-cli install keeps working until the user removes it. It happens only for an app built before, and never replaces a runtime profile. If the app was renamed since its pake-cli build, the old profile (under the old name) is not found. Taken: that. Confirmed by the owner.
 18. **The runtime's version** comes from `runtime/src-tauri/Cargo.toml` and drives **Update apps**. Nothing checks that it was raised when the runtime changed in a release. Decided by the owner: **derive it automatically** from a hash of the runtime's source at build time, so any runtime change makes **Update apps** offer a remake. Not built yet.
 19. **Old pake-cli installs** (§9: MSI uninstall with a UAC prompt, macOS `/Applications`, Linux packages) are not handled yet. Decided 2026-12-09 by the owner: **offer removal, asking before each one** (as §9 says). Not built yet; design in `NEXT_STEPS.md`.
+20. **Camera and microphone on macOS:** every app declares both (entitlements), so video sites work; macOS still asks before each first use. Confirmed by the owner.
+21. **Mac signing without an identity:** apps are signed ad hoc. Confirmed by the owner.
+22. **The Update apps banner** is hidden while **Build with pake-cli** is on. Confirmed by the owner.
+23. **A renamed app's old pake-cli sign-ins** (under its old name) are not looked up when it moves to the runtime. Confirmed by the owner: leave it.
+24. **Filter lists:** the five lists in `runtime/filters/sources.json`, a 32 MB cap per download, the user agent `Nativy/<version> (filter list update)`, and "Ads on Chinese sites" under advanced options. Confirmed by the owner.
+25. **How old pake-cli copies are removed** (after a confirm for each): Windows runs the uninstaller quietly (MSI still shows its admin prompt), macOS moves the bundle to the Trash, Linux shows the command to run. Confirmed by the owner.
+26. **The first automatic runtime version** makes every app made so far (recorded `0.1.0`) offer one remake. Confirmed by the owner.
 
 Noticed in phase 1, to fix later:
 

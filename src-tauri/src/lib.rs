@@ -105,3 +105,24 @@ fn must_confirm_quit(handle: &tauri::AppHandle) -> bool {
     let state = handle.state::<state::AppState>();
     !state.quitting.load(Ordering::SeqCst) && state.has_build_work()
 }
+
+#[cfg(test)]
+mod tests {
+    /// Every command the UI can call is in `build.rs`'s list and granted in
+    /// the window's capability. Tauri refuses one that is not, and the UI
+    /// often ignores the error: `app_problems` went unnoticed that way.
+    #[test]
+    fn every_command_is_permitted() {
+        let lib = include_str!("lib.rs");
+        let build = include_str!("../build.rs");
+        let capability = include_str!("../capabilities/main.json");
+        let handler = &lib[lib.find("generate_handler![").unwrap()..];
+        let handler = &handler[..handler.find("])").unwrap()];
+        let commands: Vec<&str> = handler.split("commands::").skip(1).map(|c| c.split(',').next().unwrap().trim()).collect();
+        assert!(commands.len() > 20, "{commands:?}");
+        for command in commands {
+            assert!(build.contains(&format!("\"{command}\"")), "{command} is missing from build.rs");
+            assert!(capability.contains(&format!("\"allow-{}\"", command.replace('_', "-"))), "{command} is not granted in capabilities/main.json");
+        }
+    }
+}

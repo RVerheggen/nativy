@@ -130,38 +130,10 @@ impl Places {
     }
 }
 
-/// The runtime's version (`runtime/src-tauri/Cargo.toml`), written into
-/// each app's settings and its build record. Raise it whenever the runtime
-/// changes in a release, so Nativy offers **Update apps**.
-pub const RUNTIME_VERSION: &str = runtime_version(include_str!("../../runtime/src-tauri/Cargo.toml"));
-
-/// The first `version = "…"` of a Cargo manifest: its package's.
-const fn runtime_version(manifest: &'static str) -> &'static str {
-    let bytes = manifest.as_bytes();
-    let key = b"\nversion = \"";
-    let mut i = 0;
-    while i + key.len() < bytes.len() {
-        let mut j = 0;
-        while j < key.len() && bytes[i + j] == key[j] {
-            j += 1;
-        }
-        if j == key.len() {
-            let start = i + key.len();
-            let mut end = start;
-            while end < bytes.len() && bytes[end] != b'"' {
-                end += 1;
-            }
-            let (_, rest) = bytes.split_at(start);
-            let (version, _) = rest.split_at(end - start);
-            return match std::str::from_utf8(version) {
-                Ok(v) => v,
-                Err(_) => panic!("the runtime's version is not text"),
-            };
-        }
-        i += 1;
-    }
-    panic!("the runtime's Cargo.toml has no version")
-}
+/// The runtime's version: its package version and a hash of its source
+/// (`build.rs`), written into each app's settings and its build record.
+/// Nativy offers **Update apps** for apps made from another.
+pub const RUNTIME_VERSION: &str = env!("NATIVY_RUNTIME_VERSION");
 
 /// The app's settings for the runtime: what pake-cli would compile into
 /// `pake.json` (its `buildWindowConfigOverrides` and `injectCustomCode`),
@@ -1176,13 +1148,11 @@ mod tests {
     }
 
     #[test]
-    fn the_runtime_version_is_its_packages() {
-        assert!(!RUNTIME_VERSION.is_empty() && RUNTIME_VERSION.split('.').all(|n| n.parse::<u32>().is_ok()), "{RUNTIME_VERSION}");
-        assert_eq!(runtime_version("[package]
-name = \"x\"
-version = \"1.2.3\"
-[dependencies]
-version = \"9\""), "1.2.3");
+    fn the_runtime_version_is_its_package_and_a_hash_of_its_source() {
+        let (version, hash) = RUNTIME_VERSION.split_once('+').expect(RUNTIME_VERSION);
+        let manifest = include_str!("../../runtime/src-tauri/Cargo.toml");
+        assert!(manifest.contains(&format!("\nversion = \"{version}\"")), "{RUNTIME_VERSION}");
+        assert!(hash.len() == 8 && hash.chars().all(|c| c.is_ascii_hexdigit()), "{RUNTIME_VERSION}");
         assert_eq!(app_json(&app(), None, "windows")["runtimeVersion"], RUNTIME_VERSION);
     }
 

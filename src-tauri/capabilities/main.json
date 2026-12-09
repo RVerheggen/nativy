@@ -67,6 +67,9 @@
     "allow-get-cache-size",
     "allow-clear-build-cache",
     "allow-app-data-paths",
+    "allow-app-problems",
+    "allow-old-copies",
+    "allow-remove-old-copy",
     "allow-reset-app-data",
     "allow-read-icon-preview",
     "allow-app-changelog"

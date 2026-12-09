@@ -16,6 +16,7 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
   - New option **Run custom JavaScript early**: custom JavaScript runs before the page's own scripts.
 - On macOS and Linux too, Nativy makes apps from its runtime instead of compiling them. On macOS each app goes in `~/Applications`, signed with Nativy's own certificate; on Linux in `~/.local/share/nativy/apps`, with a menu entry. An app that cannot start now says why in a dialog on every platform.
 - New **Content blocking** options for apps made from the runtime: block ads, trackers, cookie notices and ads on Chinese sites, with a list of sites to leave alone. Nativy keeps the filter lists up to date for every app, checking once a day, so apps don't need remaking. Ads played inside a video (YouTube, Twitch) are not blocked, and cookie notices are hidden on many sites, not all.
+- When a new version of Nativy brings a changed runtime, the Applications page offers **Update apps**, which remakes the apps made from the earlier one in a moment, keeping their logins and settings.
 - An app that Nativy has moved to its runtime shows on its page when the copy installed from an earlier pake-cli build is still there, with a **Remove…** button that asks first. On Windows Nativy runs that copy's uninstaller (an MSI asks for administrator permission); on macOS it moves the app to the Trash; on Linux it shows the command to run. Only copies that carry the app's identifier are listed, so another program with the same name never is.
 
 ### Fixed

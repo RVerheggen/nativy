@@ -37,7 +37,8 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
     unqueue: (id) => void cancelBuild(id).catch(() => {}),
   };
 
-  // Apps made from an older runtime than the one this Nativy brings.
+  // Apps made from another runtime than the one this Nativy brings: its
+  // version ends in a hash of the runtime's source, so any change counts.
   const outdated = snapshot.settings.buildWithPakeCli
     ? []
     : apps.filter((a) => a.lastBuild?.ok && a.lastBuild.runtime && a.lastBuild.runtimeVersion !== snapshot.runtimeVersion);
@@ -89,7 +90,7 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
               title={outdated.length === 1 ? "1 app uses an older runtime" : `${outdated.length} apps use an older runtime`}
             >
               <p>
-                This version of Nativy brings runtime {snapshot.runtimeVersion}. Updating remakes each app in a moment; its logins and settings stay.
+                This version of Nativy brings an updated runtime. Updating remakes each app in a moment; its logins and settings stay.
                 Close the apps first.
               </p>
               <div style={{ marginTop: 8 }}>

@@ -104,7 +104,7 @@ function demoApps(os: OS): AppEntry[] {
     // Made from an older runtime: the Applications page offers Update apps.
     (() => {
       const app = ready(base("Mail", "https://mail.example.org/", 5));
-      return { ...app, lastBuild: app.lastBuild && { ...app.lastBuild, command: "nativy-runtime", runtime: true, runtimeVersion: "0.0.9" } };
+      return { ...app, lastBuild: app.lastBuild && { ...app.lastBuild, command: "nativy-runtime", runtime: true, runtimeVersion: "0.1.0+3c9d01ae" } };
     })(),
     {
       ...base("Notes", "https://notes.example.com/", 3),
@@ -284,7 +284,7 @@ export function createMockBackend(): Backend {
         dataDir: os === "windows" ? "C:\\Users\\you\\AppData\\Roaming\\app.nativy.desktop" : "~/.local/share/app.nativy.desktop",
         version: "0.1.0 (browser preview)",
         pakeVersion: "3.21.0",
-        runtimeVersion: "0.1.0",
+        runtimeVersion: "0.1.0+bf5f7bf7",
         building: building ? { appId: building.appId, startedAt: building.startedAt } : null,
         queue,
       };

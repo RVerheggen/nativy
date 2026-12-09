@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-old-copies"
+description = "Enables the old_copies command without any pre-configured scope."
+commands.allow = ["old_copies"]
+
+[[permission]]
+identifier = "deny-old-copies"
+description = "Denies the old_copies command without any pre-configured scope."
+commands.deny = ["old_copies"]

@@ -1023,6 +1023,10 @@ fn build_window(
         url
     };
 
+    // Nativy: the cached lists and the Allow list, before any list loads.
+    #[cfg(feature = "content-blocking")]
+    crate::app::content_blocking::configure(config.content_blocking_lists.clone(), &config.content_blocking_allow);
+
     // With content blocking the main window starts blank, like the auth
     // delegate above, and opens its page once the rule lists are in place.
     #[cfg(all(

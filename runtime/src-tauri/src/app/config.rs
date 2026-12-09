@@ -162,6 +162,13 @@ pub struct PakeConfig {
     /// `china`. Only builds with the `content-blocking` feature read it.
     #[serde(default)]
     pub content_blocking: Vec<String>,
+    /// Nativy: its shared cache of the lists (`<group>.txt.gz`), which it
+    /// keeps up to date; a list it has none of comes from the runtime.
+    #[serde(default)]
+    pub content_blocking_lists: Option<std::path::PathBuf>,
+    /// Nativy: sites, with their subdomains, where nothing is blocked or hidden.
+    #[serde(default)]
+    pub content_blocking_allow: Vec<String>,
     /// Replaces the compiled custom.js when a runtime override supplies one.
     #[serde(skip)]
     pub runtime_custom_js: Option<String>,

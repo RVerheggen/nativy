@@ -1,5 +1,7 @@
 //! Blocks ads, trackers and cookie notices with filter lists built into the
 //! runtime (the `content-blocking` feature, which `runtime-template` turns on).
+//! Nativy: newer copies of the lists come from Nativy's shared cache, and a
+//! per-app Allow list turns blocking off on sites it breaks (`configure`).
 //!
 //! `content_blocking` in pake.json names the groups; none means off. macOS and
 //! Linux hand WebKit content rule lists converted from the filters, Windows
@@ -41,12 +43,95 @@ pub fn selected_groups(names: &[String]) -> Vec<&'static str> {
         .collect()
 }
 
-fn list_bytes(groups: &[&str]) -> Vec<&'static [u8]> {
+/// Nativy: where the lists come from, and the sites the user allows.
+#[derive(Default)]
+struct Source {
+    /// Nativy's shared cache, `<group>.txt.gz` each, kept up to date by
+    /// Nativy, so the lists stay fresh without remaking the app.
+    lists: Option<std::path::PathBuf>,
+    /// Bare host names, lowercase.
+    allow: Vec<String>,
+}
+
+static SOURCE: std::sync::OnceLock<Source> = std::sync::OnceLock::new();
+
+/// Nativy: read the lists from `lists` where it holds them, and block
+/// nothing on the `allow` sites. Call it before `install`.
+pub fn configure(lists: Option<std::path::PathBuf>, allow: &[String]) {
+    let _ = SOURCE.set(Source::new(lists, allow));
+}
+
+impl Source {
+    fn new(lists: Option<std::path::PathBuf>, allow: &[String]) -> Source {
+        let mut hosts: Vec<String> = allow.iter().filter_map(|site| allowed_host(site)).collect();
+        hosts.sort();
+        hosts.dedup();
+        Source { lists, allow: hosts }
+    }
+}
+
+/// The host of an Allow list entry: `example.com`, `https://www.example.com/a`
+/// or `*.example.com` all give `example.com` or `www.example.com`.
+fn allowed_host(entry: &str) -> Option<String> {
+    let entry = entry.trim();
+    let rest = entry.split_once("://").map_or(entry, |(_, rest)| rest);
+    let host = rest
+        .split(['/', '?', '#', ':'])
+        .next()
+        .unwrap_or_default()
+        .trim_start_matches("*.")
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    let plain = host.contains('.')
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+    plain.then_some(host)
+}
+
+fn source() -> &'static Source {
+    SOURCE.get_or_init(Source::default)
+}
+
+/// Whether `url`'s site is on the Allow list, subdomains included.
+#[cfg(any(target_os = "windows", test))]
+fn allowed(url: &str) -> bool {
+    allowed_in(source(), url)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn allowed_in(source: &Source, url: &str) -> bool {
+    let host = url
+        .split_once("://")
+        .map(|(_, rest)| rest.split(['/', ':', '?', '#']).next().unwrap_or(""))
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    source.allow.iter().any(|site| {
+        host == *site || host.strip_suffix(site.as_str()).is_some_and(|rest| rest.ends_with('.'))
+    })
+}
+
+/// A list's bytes: Nativy's cached copy when it has a gzip one, else the
+/// runtime's own.
+fn list_source(source: &Source, name: &str, built_in: &'static [u8]) -> std::borrow::Cow<'static, [u8]> {
+    if let Some(dir) = &source.lists {
+        if let Ok(bytes) = std::fs::read(dir.join(format!("{name}.txt.gz"))) {
+            if bytes.starts_with(&[0x1f, 0x8b]) {
+                return std::borrow::Cow::Owned(bytes);
+            }
+        }
+    }
+    std::borrow::Cow::Borrowed(built_in)
+}
+
+/// Each selected list with its built-in copy, unbreak last.
+fn list_bytes(source: &Source, groups: &[&str]) -> Vec<(std::borrow::Cow<'static, [u8]>, &'static [u8])> {
     GROUPS
         .iter()
         .filter(|(group, _)| groups.contains(group))
-        .map(|(_, bytes)| *bytes)
-        .chain(std::iter::once(UNBREAK))
+        .copied()
+        .chain(std::iter::once(("unbreak", UNBREAK)))
+        .map(|(name, built_in)| (list_source(source, name, built_in), built_in))
         .collect()
 }
 
@@ -58,13 +143,25 @@ fn gunzip(bytes: &[u8]) -> Option<String> {
     Some(text)
 }
 
+/// The lists as text, then the Allow list as exceptions: a site taken off
+/// every rule (`$document`) loses blocking and hiding alike, as a list's own
+/// exceptions do (`Allowed`).
 fn gunzipped_lists(groups: &[&str]) -> Vec<String> {
+    gunzipped_lists_in(source(), groups)
+}
+
+fn gunzipped_lists_in(source: &Source, groups: &[&str]) -> Vec<String> {
     let mut texts = Vec::new();
-    for bytes in list_bytes(groups) {
-        match gunzip(bytes) {
+    for (bytes, built_in) in list_bytes(source, groups) {
+        // A cached list that will not read gives way to the built-in one.
+        match gunzip(&bytes).or_else(|| gunzip(built_in)) {
             Some(text) => texts.push(text),
             None => eprintln!("[Pake] A built-in filter list could not be read"),
         }
+    }
+    let allow = &source.allow;
+    if !allow.is_empty() {
+        texts.push(allow.iter().map(|site| format!("@@||{site}^$document\n")).collect());
     }
     texts
 }
@@ -76,6 +173,10 @@ const CONVERSION: &str = "exceptions-4";
 
 /// FNV-1a, enough to tell one selection of embedded lists from another.
 fn fingerprint(groups: &[&str]) -> u64 {
+    fingerprint_in(source(), groups)
+}
+
+fn fingerprint_in(source: &Source, groups: &[&str]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let mut feed = |bytes: &[u8]| {
         for byte in bytes {
@@ -88,8 +189,13 @@ fn fingerprint(groups: &[&str]) -> u64 {
     for group in groups {
         feed(group.as_bytes());
     }
-    for bytes in list_bytes(groups) {
-        feed(bytes);
+    // The bytes in use: a newer cached list makes new rules.
+    for (bytes, _) in list_bytes(source, groups) {
+        feed(&bytes);
+    }
+    for site in &source.allow {
+        feed(b"\0allow:");
+        feed(site.as_bytes());
     }
     hash
 }
@@ -1155,6 +1261,9 @@ mod windows {
                         let mut source = PWSTR::null();
                         sender.Source(&mut source)?;
                         let source = take_pwstr(source);
+                        if super::allowed(&source) {
+                            return Ok(());
+                        }
                         let Ok(request) = Request::new(&url, &source, kind, "GET") else {
                             return Ok(());
                         };
@@ -1191,7 +1300,11 @@ mod windows {
                         let Some(sender) = sender else { return Ok(()) };
                         let mut source = PWSTR::null();
                         sender.Source(&mut source)?;
-                        let resources = blocker.engine.url_cosmetic_resources(&take_pwstr(source));
+                        let source = take_pwstr(source);
+                        if super::allowed(&source) {
+                            return Ok(());
+                        }
+                        let resources = blocker.engine.url_cosmetic_resources(&source);
                         let site = css(resources.hide_selectors.iter().map(String::as_str));
                         if !site.is_empty() {
                             sender.ExecuteScript(
@@ -1224,6 +1337,68 @@ mod tests {
         let names = ["china", "ads", "nope", "ads", " trackers "].map(String::from);
         assert_eq!(selected_groups(&names), vec!["ads", "trackers", "china"]);
         assert!(selected_groups(&[]).is_empty());
+    }
+
+    fn gzip(text: &str) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(text.as_bytes()).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn nativys_cached_lists_replace_the_built_in_ones() {
+        let dir = std::env::temp_dir().join(format!("pake-lists-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ads.txt.gz"), gzip("||fresh-ads.example^\n")).unwrap();
+        // Not gzip: the built-in list stays.
+        std::fs::write(dir.join("trackers.txt.gz"), b"not a list").unwrap();
+        // Gzip that does not unpack: the built-in list stays too.
+        let mut broken = gzip("||x.example^\n");
+        broken.truncate(12);
+        std::fs::write(dir.join("unbreak.txt.gz"), broken).unwrap();
+
+        let cached = Source::new(Some(dir.clone()), &[]);
+        let built_in = Source::default();
+        let texts = gunzipped_lists_in(&cached, &["ads", "trackers"]);
+        assert_eq!(texts[0], "||fresh-ads.example^\n");
+        assert_eq!(texts[1], gunzip(GROUPS[1].1).unwrap());
+        assert_eq!(texts[2], gunzip(UNBREAK).unwrap());
+        // New lists, new rules: WebKit and the Windows cache rebuild.
+        assert_ne!(fingerprint_in(&cached, &["ads"]), fingerprint_in(&built_in, &["ads"]));
+        // A group the cache has no copy of keeps its key.
+        std::fs::remove_file(dir.join("unbreak.txt.gz")).unwrap();
+        assert_eq!(fingerprint_in(&cached, &["china"]), fingerprint_in(&built_in, &["china"]));
+        // A missing folder is the built-in lists.
+        let gone = Source::new(Some(dir.join("missing")), &[]);
+        assert_eq!(fingerprint_in(&gone, &["ads"]), fingerprint_in(&built_in, &["ads"]));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn allowed_sites_take_no_blocking_or_hiding() {
+        let entries = ["https://WWW.Example.com/path", "*.shop.test", "nonsense", "localhost", "shop.test"].map(String::from);
+        let source = Source::new(None, &entries);
+        assert_eq!(source.allow, ["shop.test", "www.example.com"]);
+        assert!(allowed_in(&source, "https://www.example.com/a"));
+        assert!(allowed_in(&source, "https://cdn.shop.test:8443/"));
+        assert!(!allowed_in(&source, "https://example.com/"));
+        assert!(!allowed_in(&source, "https://notshop.test/"));
+        assert_ne!(fingerprint_in(&source, &["ads"]), fingerprint_in(&Source::default(), &["ads"]));
+
+        let texts = gunzipped_lists_in(&source, &["ads"]);
+        assert_eq!(texts.last().unwrap(), "@@||shop.test^$document\n@@||www.example.com^$document\n");
+        // WebKit: each list ends by ignoring its rules on those sites.
+        for rule_types in [RuleTypes::NetworkOnly, RuleTypes::CosmeticOnly] {
+            let rules = webkit_rules_from_texts(&texts, rule_types);
+            let last = rules.last().unwrap();
+            assert!(matches!(last.action.typ, adblock::content_blocking::CbType::IgnorePreviousRules));
+            let sites = last.trigger.if_domain.as_ref().unwrap();
+            assert!(sites.contains(&"*shop.test".to_string()) && sites.contains(&"*www.example.com".to_string()), "{sites:?}");
+        }
+        // Windows: the hiding script stops on them.
+        let script = generic_script_from_texts(&texts);
+        assert!(script.contains("\"shop.test\"") && script.contains("\"www.example.com\""));
     }
 
     #[test]
@@ -1265,8 +1440,8 @@ mod tests {
     fn an_exception_for_one_site_hides_nothing_on_the_others() {
         let all: Vec<&str> = GROUPS.iter().map(|(group, _)| *group).collect();
         let mut everywhere = std::collections::HashSet::new();
-        for bytes in list_bytes(&all) {
-            let text = gunzip(bytes).expect("list unpacks");
+        for (bytes, _) in list_bytes(&Source::default(), &all) {
+            let text = gunzip(&bytes).expect("list unpacks");
             for line in text.lines() {
                 let Some(at) = line.find("##") else { continue };
                 let sites = &line[..at];

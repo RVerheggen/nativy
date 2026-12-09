@@ -20,7 +20,7 @@ import { Badge, Button, Callout, Card, IconButton } from "../components/controls
 import { ConfirmDialog, DropdownMenu, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
 import { displayUrl, formatBytes, formatDuration, formatRelative } from "../lib/format";
-import { DEFAULT_OPTIONS, errorMessage, madeFromRuntime, type AppEntry, type AppProblems, type OS } from "../lib/types";
+import { DEFAULT_OPTIONS, errorMessage, madeFromRuntime, type AppEntry, type AppProblems, type OldCopy, type OS } from "../lib/types";
 import { OPTIONS, PLATFORM_LABEL, platformBadge } from "../lib/options";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
@@ -65,6 +65,9 @@ export function AppDetailsView({ id }: { id: string }) {
   const [resetting, setResetting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [problems, setProblems] = useState<AppProblems>({ error: null, warnings: [] });
+  const [oldCopies, setOldCopies] = useState<OldCopy[]>([]);
+  const [removingCopy, setRemovingCopy] = useState<OldCopy | null>(null);
+  const [removingBusy, setRemovingBusy] = useState(false);
   const logRef = useRef<HTMLPreElement>(null);
   const stickToBottom = useRef(true);
 
@@ -88,7 +91,10 @@ export function AppDetailsView({ id }: { id: string }) {
   // app may have been started in the meantime.
   useEffect(() => {
     if (!app || building) return;
-    const load = () => void backend.appProblems(app.id).then(setProblems).catch(() => {});
+    const load = () => {
+      void backend.appProblems(app.id).then(setProblems).catch(() => {});
+      void backend.oldCopies(app.id).then(setOldCopies).catch(() => {});
+    };
     load();
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
@@ -327,6 +333,52 @@ export function AppDetailsView({ id }: { id: string }) {
               </div>
             </Card>
           )}
+          {oldCopies.length > 0 && (
+            <Card title={oldCopies.length === 1 ? "An older copy is still installed" : "Older copies are still installed"}>
+              <div className="stack stack--sm small">
+                <p className="muted">
+                  {app.name} was installed earlier from a pake-cli build. Nativy's own copy replaces it, so the older one can go.
+                </p>
+                {oldCopies.map((copy) => (
+                  <div key={copy.id} className="stack stack--sm">
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="truncate">{copy.name}</div>
+                        <div className="mono subtle truncate selectable">{copy.location}</div>
+                      </div>
+                      {!copy.command && (
+                        <Button size="sm" variant="danger-ghost" icon={<Trash2 size={14} />} onClick={() => setRemovingCopy(copy)}>
+                          Remove…
+                        </Button>
+                      )}
+                    </div>
+                    {copy.command && (
+                      <>
+                        <p className="muted">Run this in a terminal to remove it. It asks for your password.</p>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <code className="mono selectable" style={{ flex: 1 }}>
+                            {copy.command}
+                          </code>
+                          <IconButton
+                            label="Copy command"
+                            size="sm"
+                            onClick={() =>
+                              void navigator.clipboard
+                                .writeText(copy.command ?? "")
+                                .then(() => toast({ tone: "info", title: "Command copied" }))
+                                .catch(() => {})
+                            }
+                          >
+                            <Copy size={14} />
+                          </IconButton>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
           {last && last.warnings.length > 0 && (
             <Card title="Warnings from pake-cli">
               <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
@@ -425,6 +477,40 @@ export function AppDetailsView({ id }: { id: string }) {
       </div>
 
       <RemoveAppDialog app={removing ? app : null} onClose={() => setRemoving(false)} />
+      <ConfirmDialog
+        open={removingCopy !== null}
+        title={`Remove the older copy of ${app.name}?`}
+        confirmLabel="Remove older copy"
+        destructive
+        busy={removingBusy}
+        onClose={() => setRemovingCopy(null)}
+        onConfirm={async () => {
+          if (!removingCopy) return;
+          setRemovingBusy(true);
+          try {
+            await backend.removeOldCopy(app.id, removingCopy.id);
+            toast({ tone: "success", title: "Older copy removed" });
+            setRemovingCopy(null);
+          } catch (e) {
+            toast({ tone: "error", title: "Could not remove the older copy", text: errorMessage(e) });
+          } finally {
+            setRemovingBusy(false);
+            void backend.oldCopies(app.id).then(setOldCopies).catch(() => {});
+          }
+        }}
+      >
+        {removingCopy && (
+          <div className="stack stack--sm">
+            <p className="muted">
+              {removingCopy.kind === "macApp"
+                ? "Nativy moves it to the Trash, so you can put it back."
+                : `Nativy runs its uninstaller${removingCopy.kind === "nsis" ? " without its own screens" : ""}.${removingCopy.needsAdmin ? " Windows asks for administrator permission first." : ""}`}{" "}
+              Quit the older copy first. Nativy's copy of {app.name} and its sign-ins stay.
+            </p>
+            <div className="mono small selectable">{removingCopy.location}</div>
+          </div>
+        )}
+      </ConfirmDialog>
       <ConfirmDialog
         open={resetOpen}
         title={`Reset ${app.name}'s data?`}

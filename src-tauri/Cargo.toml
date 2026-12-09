@@ -48,7 +48,12 @@ windows = { version = "0.62", features = [
   "Win32_Storage_EnhancedStorage",
   "Win32_System_Registry",
   "Win32_Security",
+  "Win32_System_Threading",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Moving an old pake-cli copy to the Trash. Same version wry already pulls in.
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 
 [profile.release]
 codegen-units = 1

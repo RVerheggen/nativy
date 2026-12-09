@@ -407,6 +407,25 @@ pub fn app_problems(state: State<'_, AppState>, id: String) -> AppResult<crate::
     Ok(crate::runtimeapp::problems(&state.app(&id)?))
 }
 
+/// Copies of the app still installed from an earlier pake-cli build.
+#[tauri::command]
+pub async fn old_copies(state: State<'_, AppState>, id: String) -> AppResult<Vec<crate::oldcopies::OldCopy>> {
+    let app = state.app(&id)?;
+    tauri::async_runtime::spawn_blocking(move || crate::oldcopies::find(&app))
+        .await
+        .map_err(|e| AppError::new("IO", e.to_string()))
+}
+
+/// Removes one of them, after the user confirmed it on the app's page.
+#[tauri::command]
+pub async fn remove_old_copy(state: State<'_, AppState>, id: String, copy: String) -> AppResult<()> {
+    let app = state.app(&id)?;
+    tauri::async_runtime::spawn_blocking(move || crate::oldcopies::remove(&app, &copy))
+        .await
+        .map_err(|e| AppError::new("IO", e.to_string()))?
+        .map_err(|m| AppError::new("IO", m))
+}
+
 #[tauri::command]
 pub fn reset_app_data(state: State<'_, AppState>, handle: AppHandle, id: String) -> AppResult<Vec<String>> {
     appdata::reset(&handle, &state.app(&id)?).map_err(|m| AppError::new("IO", m))

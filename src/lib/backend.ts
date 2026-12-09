@@ -8,6 +8,7 @@ import type {
   BuildStartedEvent,
   EnvReport,
   FieldIssue,
+  OldCopy,
   Settings,
   SiteIcon,
   Snapshot,
@@ -53,6 +54,8 @@ export interface Backend {
   clearBuildCache(): Promise<void>;
   appDataPaths(id: string): Promise<string[]>;
   appProblems(id: string): Promise<AppProblems>;
+  oldCopies(id: string): Promise<OldCopy[]>;
+  removeOldCopy(id: string, copy: string): Promise<void>;
   resetAppData(id: string): Promise<string[]>;
   readIconPreview(path: string): Promise<string>;
   /** URL the webview can display for an icon in Nativy's icon store. */

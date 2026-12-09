@@ -128,6 +128,7 @@ interface MockState {
 export function createMockBackend(): Backend {
   const os = detectOs();
   const params = new URLSearchParams(location.search);
+  const removedCopies = new Set<string>();
   if (params.has("reset") || params.has("empty")) localStorage.removeItem(KEY);
   let state: MockState = (() => {
     try {
@@ -411,6 +412,19 @@ export function createMockBackend(): Backend {
     },
     async appProblems() {
       return { error: null, warnings: [] };
+    },
+    async oldCopies(id) {
+      // The sample app made from an older runtime still has its pake-cli copy.
+      const app = state.apps.find((a) => a.id === id);
+      if (!app?.lastBuild?.runtime || removedCopies.has(id)) return [];
+      const kind = os === "windows" ? "msi" : os === "macos" ? "macApp" : "deb";
+      const location = os === "windows" ? `C:\\Program Files\\${app.name}` : os === "macos" ? `/Applications/${app.name}.app` : `/usr/bin/pake-${app.name.toLowerCase()}`;
+      const command = os === "linux" ? `sudo apt remove ${app.name.toLowerCase()}` : null;
+      return [{ id: `old-${id}`, kind, name: app.name, location, command, needsAdmin: os === "windows" }];
+    },
+    async removeOldCopy(id) {
+      await delay(900);
+      removedCopies.add(id);
     },
     async resetAppData(id) {
       return backend.appDataPaths(id);

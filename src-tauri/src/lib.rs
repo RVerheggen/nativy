@@ -13,6 +13,7 @@ mod linuxapp;
 mod macapp;
 mod macsign;
 mod models;
+mod oldcopies;
 mod pake;
 mod runtimeapp;
 mod siteicon;
@@ -63,6 +64,8 @@ pub fn run() {
             commands::clear_build_cache,
             commands::app_data_paths,
             commands::app_problems,
+            commands::old_copies,
+            commands::remove_old_copy,
             commands::reset_app_data,
             commands::read_icon_preview,
             commands::app_changelog,

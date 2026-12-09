@@ -147,6 +147,18 @@ export interface AppProblems {
   warnings: string[];
 }
 
+/** A copy of the app still installed from an earlier pake-cli build. */
+export interface OldCopy {
+  /** What `removeOldCopy` takes. */
+  id: string;
+  kind: "msi" | "nsis" | "macApp" | "deb" | "rpm";
+  name: string;
+  location: string;
+  /** Linux: the command that removes it, to run in a terminal. */
+  command: string | null;
+  needsAdmin: boolean;
+}
+
 export interface AppEntry {
   id: string;
   identifier: string;

@@ -31,6 +31,8 @@ tauri-plugin-process = "2"
 ico = "0.6"
 # Any PNG a site serves (palette, grey, 16-bit), as RGBA. Already in the lock.
 png = "0.18"
+# Filter lists are cached gzipped, as the runtime reads them.
+flate2 = "1"
 
 [target.'cfg(windows)'.dependencies]
 # Branding a copy of the runtime: resources, shortcut, uninstall entry.

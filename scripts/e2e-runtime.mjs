@@ -23,6 +23,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +52,9 @@ const dataFolders = (id) =>
 // first script sets a strict policy (styles only from the site's own files)
 // and reads the custom CSS before anything else of the page's own runs.
 // Then it checks, reports to /report and reloads itself through the steps.
-const CSP = "default-src 'self'; style-src 'self'; script-src 'self' 'unsafe-inline'";
+// Blocking is tried on scripts from 127.0.0.1: an app on Windows never
+// blocks *.localhost, which Tauri and Wry answer themselves.
+const CSP = `default-src 'self'; style-src 'self'; script-src 'self' 'unsafe-inline' http://127.0.0.1:${PORT}`;
 const page = `<!doctype html><html><head><title>Nativy E2E</title>
 <script>
 { const meta = document.createElement("meta"); meta.httpEquiv = "Content-Security-Policy"; meta.content = ${JSON.stringify(CSP)}; document.head.append(meta); }
@@ -76,7 +79,8 @@ window.addEventListener("load", async () => {
       for (let i = 0; i < 40 && !(imported = css("--nativy-import") === "1"); i++) await sleep(250);
       const invoke = window.__PAKE_NATIVE__ && window.__PAKE_NATIVE__.core && window.__PAKE_NATIVE__.core.invoke;
       const ipc = invoke ? await invoke("set_zoom", { percent: 100 }).then(() => "ok", (e) => String(e)) : "no __PAKE_NATIVE__";
-      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], imported, ipc });
+      const blocking = { ad: window.__nativyAd === true, control: window.__nativyControl === true, hidden: getComputedStyle(document.querySelector(".nativy-e2e-ad")).display === "none" };
+      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], imported, ipc, blocking });
       // The setting is 100. A remembered zoom from an older setting (90)
       // gives way once; a zoom chosen since then is kept.
       localStorage.setItem("nativyZoomSetting", "90");
@@ -95,7 +99,9 @@ window.addEventListener("load", async () => {
   }
 });
 </script>
-</head><body><p>Nativy end-to-end page</p></body></html>`;
+<script src="http://127.0.0.1:${PORT}/nativy-e2e-ad.js"></script>
+<script src="http://127.0.0.1:${PORT}/nativy-e2e-control.js"></script>
+</head><body><p>Nativy end-to-end page</p><div class="nativy-e2e-ad">ad</div></body></html>`;
 
 const reports = [];
 let reported = () => {};
@@ -103,6 +109,10 @@ const server = createServer((req, res) => {
   if (req.url === "/start") {
     res.writeHead(302, { Location: `http://www.app.localhost:${PORT}/page` });
     return res.end();
+  }
+  if (req.url === "/nativy-e2e-ad.js" || req.url === "/nativy-e2e-control.js") {
+    res.writeHead(200, { "Content-Type": "text/javascript" });
+    return res.end(req.url === "/nativy-e2e-ad.js" ? "window.__nativyAd = true;" : "window.__nativyControl = true;");
   }
   if (req.url === "/extra.css") {
     res.writeHead(200, { "Content-Type": "text/css" });
@@ -154,7 +164,14 @@ process.exit(failures ? 1 : 0);
 
 // An app for the test page, with saved state from older settings.
 async function webApp() {
-  const app = makeApp({ NATIVY_E2E_URL: address });
+  // Nativy's list cache, checked today, its ads list a test one: blocking
+  // reads the lists from here, not from the runtime.
+  const filters = mkdtempSync(join(tmpdir(), "nativy-e2e-filters-"));
+  for (const group of ["ads", "trackers", "cookies", "china", "unbreak"]) writeFileSync(join(filters, `${group}.txt.gz`), "");
+  writeFileSync(join(filters, "ads.txt.gz"), gzipSync(["! Title: Nativy e2e", "/nativy-e2e-ad.js", "##.nativy-e2e-ad", ""].join("\n")));
+  writeFileSync(join(filters, "state.json"), JSON.stringify({ checked: Math.floor(Date.now() / 1000), lists: {} }));
+  const app = makeApp({ NATIVY_E2E_URL: address, NATIVY_E2E_FILTERS: filters });
+  app.extra = [filters];
 
   // State an older version of the app's settings left: another address, a
   // last page there, and a 500 x 400 window.
@@ -181,6 +198,9 @@ async function webApp() {
   check("opens at 900 x 640 logical pixels, not the old saved size", Math.abs(w - 900) <= 1 && Math.abs(h - 640) <= 1, `${w} x ${h}`);
   check("custom CSS's @import rules load", first.imported === true);
   check("functions work on www., a subdomain of the address", first.ipc === "ok", first.ipc);
+  const b = first.blocking;
+  check("blocking uses Nativy's cached lists: the ad script is blocked, the other loads", !b.ad && b.control, JSON.stringify(b));
+  check("blocking hides elements, under a strict Content-Security-Policy", b.hidden, JSON.stringify(b));
   const reset = await waitForReport(app, (r) => r.step === 1, "the reload after a changed Zoom setting");
   check("a changed Zoom setting wins over the remembered zoom", reset.zoom === "100%", reset.zoom ?? reset.error);
   const kept = await waitForReport(app, (r) => r.step === 2, "the reload after zooming");
@@ -307,6 +327,7 @@ async function removeApp(app) {
     { stdio: "ignore", shell: os === "windows", env: { ...process.env, NATIVY_E2E_DIR: app.work } },
   );
   rmSync(app.work, { recursive: true, force: true });
+  for (const folder of app.extra ?? []) rmSync(folder, { recursive: true, force: true });
   for (const folder of app.identifier ? dataFolders(app.identifier) : []) {
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }

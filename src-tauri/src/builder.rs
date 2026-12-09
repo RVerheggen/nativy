@@ -340,7 +340,7 @@ pub fn runtime_for(handle: &AppHandle, app: &AppEntry, settings: &Settings, os: 
 pub fn runtime_places(handle: &AppHandle) -> AppResult<runtimeapp::Places> {
     let resolver = handle.path();
     let io = |e: tauri::Error| AppError::new("IO", e.to_string());
-    Ok(match std::env::consts::OS {
+    let mut places = match std::env::consts::OS {
         // Signed with Nativy's own identity, as pake-cli builds are.
         "macos" => {
             let signing = handle.state::<AppState>().paths.data_dir.join("signing");
@@ -349,7 +349,9 @@ pub fn runtime_places(handle: &AppHandle) -> AppResult<runtimeapp::Places> {
         // `data_dir` is $XDG_DATA_HOME, usually ~/.local/share.
         "linux" => runtimeapp::Places::linux(&resolver.data_dir().map_err(io)?),
         _ => runtimeapp::Places::new(&resolver.local_data_dir().map_err(io)?, &resolver.data_dir().map_err(io)?),
-    })
+    };
+    places.filters = Some(crate::filterlists::dir(&handle.state::<AppState>().paths.data_dir));
+    Ok(places)
 }
 
 /// Make the app from Nativy's runtime (see `runtimeapp`): no compiler, so it

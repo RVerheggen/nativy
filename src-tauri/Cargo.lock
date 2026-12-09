@@ -2204,6 +2204,7 @@ dependencies = [
 name = "nativy"
 version = "0.1.6"
 dependencies = [
+ "flate2",
  "ico",
  "png",
  "reqwest",

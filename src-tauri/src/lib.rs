@@ -7,6 +7,7 @@ mod commands;
 #[cfg(test)]
 mod e2e;
 mod envcheck;
+mod filterlists;
 mod error;
 mod linuxapp;
 mod macapp;
@@ -35,6 +36,11 @@ pub fn run() {
         .setup(|app| {
             let paths = store::Paths::resolve(app.handle())?;
             let state = state::AppState::load(paths).map_err(|e| Box::new(e) as Box<dyn std::error::Error>)?;
+            // Keep the filter lists of apps that block fresh (at most daily).
+            let blocking = state.library.lock().map(|l| l.apps.iter().any(|a| !runtimeapp::blocking_groups(&a.options).is_empty())).unwrap_or(false);
+            if blocking {
+                filterlists::refresh_soon(filterlists::dir(&state.paths.data_dir));
+            }
             app.manage(state);
             Ok(())
         })

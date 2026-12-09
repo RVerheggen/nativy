@@ -38,6 +38,12 @@ export interface AppOptions {
   basicAuth: boolean;
   camera: boolean;
   microphone: boolean;
+  blockAds: boolean;
+  blockTrackers: boolean;
+  blockCookieNotices: boolean;
+  blockChina: boolean;
+  /** Sites where nothing is blocked, one per line or separated by commas. */
+  blockingAllow: string;
   proxyUrl: string;
   userAgent: string;
   ignoreCertificateErrors: boolean;
@@ -87,6 +93,11 @@ export const DEFAULT_OPTIONS: AppOptions = {
   basicAuth: false,
   camera: false,
   microphone: false,
+  blockAds: false,
+  blockTrackers: false,
+  blockCookieNotices: false,
+  blockChina: false,
+  blockingAllow: "",
   proxyUrl: "",
   userAgent: "",
   ignoreCertificateErrors: false,

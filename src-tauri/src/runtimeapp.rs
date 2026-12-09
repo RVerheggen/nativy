@@ -74,6 +74,9 @@ pub struct Places {
     pub icons: PathBuf,
     /// macOS: Nativy's signing folder (`macsign`). None signs ad hoc.
     pub signing: Option<PathBuf>,
+    /// Nativy's shared cache of filter lists (`filterlists`). None leaves
+    /// blocking apps with the lists built into the runtime.
+    pub filters: Option<PathBuf>,
 }
 
 impl Places {
@@ -84,11 +87,12 @@ impl Places {
             start_menu: roaming_data.join("Microsoft").join("Windows").join("Start Menu").join("Programs"),
             icons: PathBuf::new(),
             signing: None,
+            filters: None,
         }
     }
 
     pub fn macos(home: &Path, signing: Option<PathBuf>) -> Places {
-        Places { os: "macos", programs: home.join("Applications"), start_menu: PathBuf::new(), icons: PathBuf::new(), signing }
+        Places { os: "macos", programs: home.join("Applications"), start_menu: PathBuf::new(), icons: PathBuf::new(), signing, filters: None }
     }
 
     /// `data_home` is `$XDG_DATA_HOME`, usually `~/.local/share`.
@@ -99,6 +103,7 @@ impl Places {
             start_menu: data_home.join("applications"),
             icons: data_home.join("icons"),
             signing: None,
+            filters: None,
         }
     }
 
@@ -111,6 +116,7 @@ impl Places {
             start_menu: root.join("Start Menu"),
             icons: root.join("icons"),
             signing: None,
+            filters: None,
         }
     }
 
@@ -194,6 +200,11 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>, os: &str) -> Value {
     config.insert("download_dir".into(), json!(o.download_dir.trim()));
     config.insert("multi_instance".into(), json!(o.multi_instance));
     config.insert("multi_window".into(), json!(o.multi_window));
+    let groups = blocking_groups(o);
+    if !groups.is_empty() {
+        config.insert("content_blocking".into(), json!(groups));
+        config.insert("content_blocking_allow".into(), json!(allow_list(&o.blocking_allow)));
+    }
 
     let version = o.app_version.trim();
     json!({
@@ -203,6 +214,20 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>, os: &str) -> Value {
         "version": if version.is_empty() { Value::Null } else { json!(version) },
         "config": Value::Object(config),
     })
+}
+
+/// The filter-list groups the app blocks with, as the runtime names them.
+pub fn blocking_groups(o: &crate::models::AppOptions) -> Vec<&'static str> {
+    [(o.block_ads, "ads"), (o.block_trackers, "trackers"), (o.block_cookie_notices, "cookies"), (o.block_china, "china")]
+        .into_iter()
+        .filter_map(|(on, group)| on.then_some(group))
+        .collect()
+}
+
+/// The Allow list's sites: one per line, or separated by commas or spaces.
+/// The runtime takes each one's host and skips what is not a site.
+fn allow_list(text: &str) -> Vec<String> {
+    text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|s| !s.is_empty()).map(str::to_string).collect()
 }
 
 /// The page a local app opens, inside `nativy/site`: `index.html` for a
@@ -467,7 +492,7 @@ pub fn create(
 /// runtime's licence and notice (GPL-3.0: they go with every copy).
 fn write_config(
     app: &AppEntry,
-    os: &str,
+    places: &Places,
     config_dir: &Path,
     square: Option<&crate::appicons::Square>,
     runtime: &Path,
@@ -493,7 +518,13 @@ fn write_config(
         }
     }
     write_site(app, config_dir, log)?;
-    let settings = serde_json::to_string_pretty(&app_json(app, tray, os)).map_err(|e| e.to_string())?;
+    let mut settings = app_json(app, tray, places.os);
+    // Blocking reads the lists from Nativy's cache, kept fresh for every app.
+    if let (false, Some(filters)) = (blocking_groups(&app.options).is_empty(), &places.filters) {
+        settings["config"]["content_blocking_lists"] = json!(filters);
+        crate::filterlists::refresh_soon(filters.clone());
+    }
+    let settings = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     crate::util::atomic_write(&config_dir.join("app.json"), settings.as_bytes()).map_err(|e| e.to_string())?;
     let code = page_code(app)?;
     for (body, file) in [(&code.css, "custom.css"), (&code.js, "custom.js")] {
@@ -564,7 +595,7 @@ fn create_windows(
         }
     }
     std::fs::rename(&staged, &exe).map_err(|e| format!("cannot install {}: {e}", exe.display()))?;
-    write_config(app, "windows", &dir.join("nativy"), square, runtime, &dir, log)?;
+    write_config(app, places, &dir.join("nativy"), square, runtime, &dir, log)?;
 
     let size_bytes = std::fs::metadata(&exe).map(|m| m.len()).unwrap_or(0);
     let shortcut = shortcut_path(places, &stem, &record);
@@ -665,7 +696,7 @@ fn create_macos(
         };
         std::fs::write(contents.join("Info.plist"), crate::macapp::info_plist(app, &stem, icon)).map_err(|e| e.to_string())?;
         std::fs::write(contents.join("PkgInfo"), "APPL????").map_err(|e| e.to_string())?;
-        write_config(app, "macos", &resources.join("nativy"), square, runtime, &resources, log)?;
+        write_config(app, places, &resources.join("nativy"), square, runtime, &resources, log)?;
         let entitlements = staging.join("entitlements.plist");
         std::fs::write(&entitlements, crate::macapp::entitlements(app)).map_err(|e| e.to_string())?;
         crate::macapp::sign(&staged, &entitlements, places.signing.as_deref(), log)
@@ -717,7 +748,7 @@ fn create_linux(
         return Err(format!("{} is open. Close it, then try again.", app.name));
     }
     std::fs::rename(&staged, &exe).map_err(|e| format!("cannot install {}: {e}", exe.display()))?;
-    write_config(app, "linux", &dir.join("nativy"), square, runtime, &dir, log)?;
+    write_config(app, places, &dir.join("nativy"), square, runtime, &dir, log)?;
 
     // The menu entry and its icon.
     for size in LINUX_ICON_SIZES {
@@ -912,6 +943,34 @@ mod tests {
         assert!(value["config"].get("user_agent").is_none());
         assert_eq!(value["config"]["system_tray"]["windows"], false);
         assert!(value["config"].get("system_tray_path").is_none());
+        assert!(value["config"].get("content_blocking").is_none());
+    }
+
+    #[test]
+    fn blocking_names_its_groups_allowed_sites_and_the_shared_lists() {
+        let mut a = app();
+        a.options.block_ads = true;
+        a.options.block_cookie_notices = true;
+        a.options.blocking_allow = "shop.example, https://bank.example/login\n  news.example;".into();
+        let config = &app_json(&a, None, "linux")["config"];
+        assert_eq!(config["content_blocking"], json!(["ads", "cookies"]));
+        assert_eq!(config["content_blocking_allow"], json!(["shop.example", "https://bank.example/login", "news.example"]));
+
+        // Made, the app reads the lists from Nativy's cache.
+        let root = temp("blocking");
+        let (runtime, icon) = fake_runtime(&root);
+        let places = Places { filters: Some(root.join("filters")), ..Places::in_folder("linux", &root) };
+        // Already checked today: making the app asks no publisher.
+        std::fs::create_dir_all(root.join("filters")).unwrap();
+        for (group, _) in crate::filterlists::LISTS {
+            std::fs::write(root.join("filters").join(format!("{group}.txt.gz")), b"").unwrap();
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        std::fs::write(root.join("filters/state.json"), format!("{{\"checked\":{now},\"lists\":{{}}}}")).unwrap();
+        create(&a, &runtime, Some(&icon), &places, |_| {}).unwrap();
+        let written: Value = serde_json::from_str(&std::fs::read_to_string(places.app_dir(&a).join("nativy/app.json")).unwrap()).unwrap();
+        assert_eq!(PathBuf::from(written["config"]["content_blocking_lists"].as_str().unwrap()), root.join("filters"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -1230,8 +1289,13 @@ mod tests {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
         let runtime = runtime_binary(None).expect("set NATIVY_RUNTIME to a built nativy-runtime");
         let root = PathBuf::from(var("NATIVY_E2E_DIR"));
-        let places = Places::in_folder(std::env::consts::OS, &root);
+        let mut places = Places::in_folder(std::env::consts::OS, &root);
         let mut a = app();
+        // Blocking ads with the lists in this cache (NATIVY_E2E_FILTERS).
+        if let Ok(filters) = std::env::var("NATIVY_E2E_FILTERS") {
+            places.filters = Some(PathBuf::from(filters));
+            a.options.block_ads = true;
+        }
         a.name = "Nativy E2E".into();
         a.identifier = format!("app.nativy.e2e.p{}", std::process::id());
         a.url = std::env::var("NATIVY_E2E_URL").unwrap_or_default();

@@ -491,12 +491,19 @@ impl Unhide {
     }
 }
 
-/// Puts the style `s` in the document. A script WebView2 runs when a document
-/// is created finds neither a head nor a root element yet, where a plain
-/// `appendChild` threw and no generic hiding ever reached a Windows page; it
-/// waits for the first element instead.
+/// Puts the style `s` in the document. Nativy: as an adopted stylesheet, as
+/// custom CSS is (`inject/custom_css.js`), which a site's
+/// Content-Security-Policy does not block where it forbids inline styles; a
+/// page that replaces its adopted sheets gets it back at DOMContentLoaded
+/// and load. Without adopted sheets the `<style>` element goes in instead. A
+/// script WebView2 runs when a document is created finds neither a head nor
+/// a root element yet, where a plain `appendChild` threw and no generic
+/// hiding ever reached a Windows page; it waits for the first element.
 #[cfg(any(target_os = "windows", test))]
-const ATTACH_STYLE: &str = "const a=()=>{const r=document.head||document.documentElement;if(!r)return false;r.appendChild(s);return true};if(!a()){const o=new MutationObserver(()=>{if(a())o.disconnect()});o.observe(document,{childList:true,subtree:true});}";
+const ATTACH_STYLE: &str = "let k=null;try{k=new CSSStyleSheet();k.replaceSync(s.textContent)}catch(e){k=null}\
+const p=()=>{try{const l=Array.from(document.adoptedStyleSheets);if(!l.includes(k))document.adoptedStyleSheets=l.concat(k);return true}catch(e){return false}};\
+if(k&&p()){addEventListener('DOMContentLoaded',p);addEventListener('load',p)}else{\
+const a=()=>{const r=document.head||document.documentElement;if(!r)return false;r.appendChild(s);return true};if(!a()){const o=new MutationObserver(()=>{if(a())o.disconnect()});o.observe(document,{childList:true,subtree:true});}}";
 
 /// A script for every document on Windows: the hiding rules for every site,
 /// each without the sites its exceptions name, and none at all on a site the
@@ -1560,7 +1567,9 @@ mod tests {
         );
         assert!(!script.contains("\"*"), "hosts are compared bare");
         assert!(!script.contains("svg{display"));
-        // At document creation there is no element to hold the style yet.
+        // An adopted sheet, which a strict CSP does not block; without one, at
+        // document creation there is no element to hold the style yet.
+        assert!(script.contains("document.adoptedStyleSheets=l.concat(k)"));
         assert!(script.contains("MutationObserver"));
         assert!(!script.contains("(document.head||document.documentElement).appendChild"));
     }

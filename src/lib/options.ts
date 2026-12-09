@@ -5,7 +5,7 @@
 import type { AppOptions, OS } from "./types";
 import { INSTALLER_LANGUAGES } from "./validation";
 
-export type GroupId = "window" | "behaviour" | "navigation" | "content" | "downloads" | "privacy" | "network" | "packaging";
+export type GroupId = "window" | "behaviour" | "navigation" | "content" | "downloads" | "privacy" | "blocking" | "network" | "packaging";
 
 export interface OptionGroup {
   id: GroupId;
@@ -20,6 +20,10 @@ export const GROUPS: OptionGroup[] = [
   { id: "content", title: "Custom CSS and JavaScript", description: "Restyle the site or add behaviour." },
   { id: "downloads", title: "Downloads", description: "Where downloaded files go." },
   { id: "privacy", title: "Sessions and privacy", description: "Storage, passwords and device access." },
+  {
+    id: "blocking", title: "Content blocking",
+    description: "Ads, trackers and cookie notices, with public filter lists Nativy keeps up to date. Apps built with pake-cli don't block.",
+  },
   { id: "network", title: "Network", description: "Proxy, user agent and certificates." },
   { id: "packaging", title: "Packaging", description: "Installer formats and build options." },
 ];
@@ -193,6 +197,22 @@ export const OPTIONS: OptionDef[] = [
   { key: "incognito", label: "Incognito", group: "privacy", kind: "bool", help: "Nothing is stored between launches. Also turns off reopening the last page and saved passwords." },
   { key: "passwordAutosave", label: "Offer to save passwords", group: "privacy", kind: "bool", platforms: ["windows"], help: "The WebView2 password manager." },
   { key: "basicAuth", label: "HTTP Basic sign-in prompt", group: "privacy", kind: "bool", platforms: ["macos"], help: "Other platforms show the engine's own prompt." },
+  {
+    key: "blockAds", label: "Block ads", group: "blocking", kind: "bool",
+    help: "EasyList. Ads played inside a video (YouTube, Twitch) are not blocked. On Windows a page or frame itself is never blocked, only what it loads.",
+  },
+  { key: "blockTrackers", label: "Block trackers", group: "blocking", kind: "bool", help: "EasyPrivacy: analytics and tracking requests." },
+  {
+    key: "blockCookieNotices", label: "Hide cookie notices", group: "blocking", kind: "bool",
+    help: "AdGuard's Cookie Notices list. Covers many sites, not all. Hiding a notice neither accepts nor refuses cookies.",
+  },
+  { key: "blockChina", label: "Block ads on Chinese sites", group: "blocking", kind: "bool", advanced: true, help: "EasyList China." },
+  {
+    key: "blockingAllow", label: "Don't block on these sites", group: "blocking", kind: "text", mono: true,
+    placeholder: "shop.example, bank.example",
+    help: "Nothing is blocked or hidden on these sites or their subdomains. Add a site that breaks.",
+    disabledWhen: (o) => (o.blockAds || o.blockTrackers || o.blockCookieNotices || o.blockChina ? null : "Turn on a list above first."),
+  },
   {
     key: "camera", label: "Camera access", group: "privacy", kind: "bool", platforms: ["macos"],
     risk: "macOS WebKit then grants the camera to every site the app opens, without asking.",

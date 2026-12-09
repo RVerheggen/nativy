@@ -74,6 +74,15 @@ pub struct AppOptions {
     /// macOS only.
     pub microphone: bool,
 
+    // Content blocking (apps made from the runtime; REWRITE_PLAN.md §6)
+    pub block_ads: bool,
+    pub block_trackers: bool,
+    pub block_cookie_notices: bool,
+    /// EasyList China.
+    pub block_china: bool,
+    /// Sites where nothing is blocked, one per line or separated by commas.
+    pub blocking_allow: String,
+
     // Network (R-NET-*)
     pub proxy_url: String,
     pub user_agent: String,
@@ -134,6 +143,11 @@ impl Default for AppOptions {
             basic_auth: false,
             camera: false,
             microphone: false,
+            block_ads: false,
+            block_trackers: false,
+            block_cookie_notices: false,
+            block_china: false,
+            blocking_allow: String::new(),
             proxy_url: String::new(),
             user_agent: String::new(),
             ignore_certificate_errors: false,

@@ -79,6 +79,8 @@ window.addEventListener("load", async () => {
       for (let i = 0; i < 40 && !(imported = css("--nativy-import") === "1"); i++) await sleep(250);
       const invoke = window.__PAKE_NATIVE__ && window.__PAKE_NATIVE__.core && window.__PAKE_NATIVE__.core.invoke;
       const ipc = invoke ? await invoke("set_zoom", { percent: 100 }).then(() => "ok", (e) => String(e)) : "no __PAKE_NATIVE__";
+      // WebKitGTK can report no size at load, before the window is laid out.
+      for (let i = 0; i < 40 && !(innerWidth > 0 && innerHeight > 0); i++) await sleep(250);
       const blocking = { ad: window.__nativyAd === true, control: window.__nativyControl === true, hidden: getComputedStyle(document.querySelector(".nativy-e2e-ad")).display === "none" };
       await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], imported, ipc, blocking });
       // The setting is 100. A remembered zoom from an older setting (90)
@@ -236,8 +238,8 @@ window.addEventListener("load", async () => {
   launch(app);
   const found = await waitForReport(app, (r) => r.local, "the local page's checks");
   // Tauri opens index.html as the site's root: http://tauri.localhost/ on
-  // Windows, tauri://localhost/ elsewhere.
-  check("a local app opens its entry page from its own folder", /^(https?:\/\/tauri\.localhost|tauri:\/\/localhost)\/(index\.html)?$/.test(found.href), found.href);
+  // Windows, tauri://localhost elsewhere (WebKitGTK leaves out the slash).
+  check("a local app opens its entry page from its own folder", /^(https?:\/\/tauri\.localhost|tauri:\/\/localhost)(\/(index\.html)?)?$/.test(found.href), found.href);
   check("files next to the page load", found.script === true && found.image === 8, JSON.stringify([found.script, found.image]));
   check("custom CSS is there before a local page's first script", found.probe === "1", JSON.stringify(found.probe));
   check("functions work on a local page", found.ipc === "ok", found.ipc);

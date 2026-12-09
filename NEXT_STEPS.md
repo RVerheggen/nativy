@@ -38,17 +38,14 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
    - **Remove** one only after a confirm dialog that says what happens: Windows runs its `UninstallString` (NSIS quietly, MSI `msiexec /x` with its admin prompt); macOS moves the bundle to the Trash; Linux shows the package-manager command to run, since it needs a password.
    - **Show** them on the app's page as a notice ("An older copy made with pake-cli is still installed"), one **Remove** button each, the same card style as the problems list (`app_problems`).
    - Tests: the finding logic with fake registry rows, bundles and packages; nothing that uninstalls in CI.
-3. The rest of phase 5: the build log as a short progress step for runtime apps (screen design for the owner to decide).
-3. The manual Mac check (above).
+3. **The runtime version, derived automatically (§13 item 18, decided).** Replace the Cargo.toml-based `RUNTIME_VERSION` with a hash of the runtime's source (its `src`, `build.rs`, `Cargo.toml`/`Cargo.lock`, `tauri.conf.json`, injected scripts and `filters/`), computed at build time, so every runtime change makes **Update apps** offer a remake. Keep the readable Cargo version for display. Apps already made record `0.1.0`: the first hashed version counts as newer, which is fine.
+4. The rest of phase 5: the build log as a short progress step for runtime apps (screen design for the owner to decide).
+5. The manual Mac check (above).
 
 ## Questions for the owner (deferred)
 - Run the e2e locally again (opens two app windows briefly) to see the blocking checks on this PC, or rely on CI?
 - The manual Mac check needs a real Mac: when can you do it?
-- **Ask these first, interactively, at the start of the next session (the owner's request, 2026-12-09):** REWRITE_PLAN.md §13 items 15 to 17 were taken without asking. Put each to the owner as a question with options before any other work:
-  - 15: start-up error dialogs on macOS and Linux use the system's tools (osascript; zenity, else kdialog), so a Linux desktop with neither shows nothing.
-  - 16: content blocking is four switches plus a field of sites to leave alone; lists checked at most once a day, at app make or Nativy start, never on a timer.
-  - 17: sign-ins are copied (not moved) to the runtime app, without caches, once, for apps built before.
-- §13 item 18 (raising the runtime version: by hand at release, or derived automatically) is still open.
+- REWRITE_PLAN.md §13 items 15 to 17 were confirmed by the owner, and 18 and 19 decided.
 
 The e2e script opens app windows, which take focus: **ask the owner before running it locally.**
 

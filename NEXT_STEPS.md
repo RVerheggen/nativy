@@ -30,13 +30,25 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
 
 ## Next
 1. **CI run 48199848391 (`9ac9568`) passed on all three platforms:** a real app made, renamed and removed (signed and verified on macOS), and all 14 e2e checks, blocking included.
-2. The rest of phase 5: old pake-cli installs (§13 item 19, open), and the build log as a short progress step for runtime apps.
+2. **Old pake-cli installs (§13 item 19, decided: offer removal, ask before each).** Nothing written yet. Design, from a look on 2026-12-09:
+   - **Find**, per app, only installs that are surely this app: match the name, then confirm by finding the app's identifier inside its program, so a real "Slack" is never offered because a web app is called Slack. Never Nativy's own runtime copy.
+     - Windows: the Uninstall keys in HKLM (64- and 32-bit views) and HKCU, matched on `DisplayName` and the exe under `InstallLocation`/`DisplayIcon`. Tauri's NSIS writes HKCU with `MainBinaryName` and `UninstallString` (seen in Nativy's own entry); MSI writes HKLM with an MSI product code. Read with `RegOpenKeyExW`/`RegEnumKeyExW`/`RegGetValueW` (the `windows` crate already has `Win32_System_Registry`).
+     - macOS: `/Applications/<Name>.app` whose `CFBundleIdentifier` is the app's identifier.
+     - Linux: the `.deb`/`.rpm` package `linux_package_name(name)` (`dpkg -s`, `rpm -q`) and AppImages in the usual folders.
+   - **Remove** one only after a confirm dialog that says what happens: Windows runs its `UninstallString` (NSIS quietly, MSI `msiexec /x` with its admin prompt); macOS moves the bundle to the Trash; Linux shows the package-manager command to run, since it needs a password.
+   - **Show** them on the app's page as a notice ("An older copy made with pake-cli is still installed"), one **Remove** button each, the same card style as the problems list (`app_problems`).
+   - Tests: the finding logic with fake registry rows, bundles and packages; nothing that uninstalls in CI.
+3. The rest of phase 5: the build log as a short progress step for runtime apps (screen design for the owner to decide).
 3. The manual Mac check (above).
 
 ## Questions for the owner (deferred)
 - Run the e2e locally again (opens two app windows briefly) to see the blocking checks on this PC, or rely on CI?
 - The manual Mac check needs a real Mac: when can you do it?
-- REWRITE_PLAN.md §13 items 18 (raising the runtime version) and 19 (old pake-cli installs) are open; 15 to 17 were taken without asking.
+- **Ask these first, interactively, at the start of the next session (the owner's request, 2026-12-09):** REWRITE_PLAN.md §13 items 15 to 17 were taken without asking. Put each to the owner as a question with options before any other work:
+  - 15: start-up error dialogs on macOS and Linux use the system's tools (osascript; zenity, else kdialog), so a Linux desktop with neither shows nothing.
+  - 16: content blocking is four switches plus a field of sites to leave alone; lists checked at most once a day, at app make or Nativy start, never on a timer.
+  - 17: sign-ins are copied (not moved) to the runtime app, without caches, once, for apps built before.
+- §13 item 18 (raising the runtime version: by hand at release, or derived automatically) is still open.
 
 The e2e script opens app windows, which take focus: **ask the owner before running it locally.**
 

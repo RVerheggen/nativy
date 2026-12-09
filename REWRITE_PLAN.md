@@ -375,7 +375,7 @@ Questions from phase 2 (same rule):
 16. **Content blocking options** are four switches (ads, trackers, cookie notices, Chinese sites) and one text field of sites to leave alone, not a group picker. Lists are checked at most once a day, when an app with blocking is made or Nativy starts, never on a timer while Nativy runs. A list that fails to download keeps its copy, and a failed check waits a day too, unless a list is missing. Taken: that.
 17. **Sign-ins when moving to the runtime** are copied, not moved, without the caches, so the old pake-cli install keeps working until the user removes it. It happens only for an app built before, and never replaces a runtime profile. If the app was renamed since its pake-cli build, the old profile (under the old name) is not found. Taken: that.
 18. **The runtime's version** comes from `runtime/src-tauri/Cargo.toml` and drives **Update apps**. Nothing checks that it was raised when the runtime changed in a release. Open: raise it by hand in the release checklist, or derive it from the runtime's source automatically?
-19. **Old pake-cli installs** (§9: MSI uninstall with a UAC prompt, macOS `/Applications`, Linux packages) are not handled yet. Open: ask before each, as §9 says, or only list them on the app's page for the user to remove?
+19. **Old pake-cli installs** (§9: MSI uninstall with a UAC prompt, macOS `/Applications`, Linux packages) are not handled yet. Decided 2026-12-09 by the owner: **offer removal, asking before each one** (as §9 says). Not built yet; design in `NEXT_STEPS.md`.
 
 Noticed in phase 1, to fix later:
 

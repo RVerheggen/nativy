@@ -260,6 +260,17 @@ fn report_fatal(error: &str, runtime_dir: Option<&Path>) {
             let _ = std::fs::write(dir.join(ERROR_FILE), format!("{error}\n"));
         }
     }
+    #[cfg(not(windows))]
+    {
+        // The first dialog tool the system has; it waits for the user, as
+        // the Windows message box does. Without one, the file above and
+        // Nativy's card still say why.
+        for (program, args) in fatal_dialogs(std::env::consts::OS, error) {
+            if std::process::Command::new(program).args(&args).status().is_ok() {
+                break;
+            }
+        }
+    }
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
@@ -272,6 +283,38 @@ fn report_fatal(error: &str, runtime_dir: Option<&Path>) {
         // SAFETY: both buffers are NUL-terminated UTF-16 and outlive the call.
         unsafe {
             MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), MB_OK | MB_ICONERROR);
+        }
+    }
+}
+
+/// The commands that show a start-up error on macOS and Linux, in the order
+/// to try them. The text goes in as plain arguments: AppleScript reads it from
+/// `argv`, and zenity is told it is not markup.
+#[cfg_attr(windows, allow(dead_code))]
+fn fatal_dialogs(os: &str, error: &str) -> Vec<(&'static str, Vec<String>)> {
+    let title = "This app cannot start.".to_string();
+    let detail = format!("{error}.\n\nOpen Nativy to update or re-create it.");
+    match os {
+        "macos" => vec![(
+            "osascript",
+            vec![
+                "-e".into(),
+                "on run argv".into(),
+                "-e".into(),
+                "display alert (item 1 of argv) message (item 2 of argv) as critical buttons {\"OK\"} default button 1".into(),
+                "-e".into(),
+                "end run".into(),
+                title,
+                detail,
+            ],
+        )],
+        "windows" => Vec::new(),
+        _ => {
+            let text = format!("{title}\n\n{detail}");
+            vec![
+                ("zenity", vec!["--error".into(), "--no-markup".into(), "--title=Nativy app".into(), format!("--text={text}")]),
+                ("kdialog", vec!["--title".into(), "Nativy app".into(), "--error".into(), text]),
+            ]
         }
     }
 }
@@ -1296,6 +1339,25 @@ mod tests {
             assert!(error.contains("app.json is missing"), "{error}");
         }
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn start_up_errors_reach_a_dialog_as_plain_text() {
+        let error = "app.json: \"x\" <b>is</b> & {broken}";
+        let mac = fatal_dialogs("macos", error);
+        assert_eq!(mac.len(), 1);
+        let (program, args) = &mac[0];
+        assert_eq!(*program, "osascript");
+        // The error is an argument of its own, never part of the script.
+        assert!(args.iter().filter(|a| a.contains(error)).count() == 1);
+        assert!(args.last().unwrap().starts_with(error));
+        assert!(!args[..6].iter().any(|a| a.contains("broken")));
+
+        let linux = fatal_dialogs("linux", error);
+        assert_eq!(linux.iter().map(|(p, _)| *p).collect::<Vec<_>>(), ["zenity", "kdialog"]);
+        assert!(linux[0].1.contains(&"--no-markup".to_string()));
+        assert!(linux.iter().all(|(_, args)| args.iter().any(|a| a.contains(error) && a.contains("Open Nativy"))));
+        assert!(fatal_dialogs("windows", error).is_empty());
     }
 
     #[test]

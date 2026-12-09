@@ -23,13 +23,19 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
 - The e2e web app blocks with a test list in a temporary cache: an ad script blocked, a control script loaded, an element hidden.
 - Still to do: read the e2e on all three platforms in CI. The notes on what is not blocked are in the option help (§6 "Be honest in the UI").
 
+## Phase 5: Nativy UI (started)
+- **Update apps:** each runtime app records the runtime version (`runtimeapp::RUNTIME_VERSION`, from the runtime's Cargo.toml) in its build record and `app.json`; the Applications page offers to remake apps made from another version. Checked in the browser preview with the mock backend.
+- **Sign-ins carry over** from a pake-cli app's profile on its first make from the runtime (`appdata::carry_over_profile`; a copy, without caches).
+- Still to do: old pake-cli installs (§13 item 19, open), the Settings environment section (pake-cli only now), and making the build log a short progress step for runtime apps.
+
 ## Next
-1. Push and rerun CI; read the "Make a real app" and "Runtime end-to-end check" steps on all three platforms.
-2. Phase 5 (REWRITE_PLAN.md §10): instant creation in the UI, **Update apps**, migration of pake-cli apps, the legacy setting.
+1. Read CI run 48196176315 (first with the macOS hang fixed): "Make a real app" and "Runtime end-to-end check" on all three platforms. Run 48193310483: Windows passed everything; Linux failed two test quirks (fixed since); macOS hung on a start-up alert in a test (fixed since, run cancelled).
+2. The rest of phase 5.
 
 ## Questions for the owner (deferred)
 - Run the e2e locally again (opens two app windows briefly) to see the blocking checks on this PC, or rely on CI?
 - The manual Mac check needs a real Mac: when can you do it?
+- REWRITE_PLAN.md §13 items 18 (raising the runtime version) and 19 (old pake-cli installs) are open; 15 to 17 were taken without asking.
 
 The e2e script opens app windows, which take focus: **ask the owner before running it locally.**
 

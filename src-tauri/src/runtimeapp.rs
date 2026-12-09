@@ -1323,7 +1323,8 @@ mod tests {
             a.custom_css = ":root { --nativy-probe: 1; }".into();
         } else {
             let page = a.url.split("/start").next().unwrap().replace("://", "://www.");
-            a.custom_css = format!("@import url(\"{page}/extra.css\");\n:root {{ --nativy-probe: 1; }}");
+            // The background is what the app remembers for its next start.
+            a.custom_css = format!("@import url(\"{page}/extra.css\");\n:root {{ --nativy-probe: 1; }}\nhtml {{ background: rgb(18, 52, 86); }}");
         }
         let made = create(&a, &runtime, None, &places, |line| println!("{line}")).unwrap();
         let out = json!({ "exe": made.path, "identifier": a.identifier, "url": a.url });

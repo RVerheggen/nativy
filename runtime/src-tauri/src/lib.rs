@@ -32,7 +32,7 @@ use app::window::enter_configured_fullscreen;
 use app::{
     invoke::{
         clear_dock_badge, close_notification, download_file, increment_dock_badge, quit_app,
-        reveal_download, send_notification, set_dock_badge, set_dock_badge_label,
+        reveal_download, send_notification, set_dock_badge, set_dock_badge_label, set_page_background,
         set_title_bar_color, set_zoom, titlebar_double_click, update_theme_mode, webview_navigate,
     },
     setup::{set_global_shortcut, set_system_tray},
@@ -598,6 +598,7 @@ pub fn run_app() {
             titlebar_double_click,
             quit_app,
             reveal_download,
+            set_page_background,
         ])
         .setup(move |app| {
             // Grant remote IPC only to the immutable, packaged entry origins,
@@ -678,10 +679,18 @@ pub fn run_app() {
                 startup_window_revealed.clone(),
             )?;
 
-            // Show window after state restoration to prevent position flashing
-            // once its first page finishes. A fallback keeps offline or stalled
-            // pages reachable without exposing a blank webview during normal startup.
-            if !start_to_tray {
+            // Nativy: an app made from the runtime shows its main window at
+            // once, after state restoration, in the color its page had last
+            // time (window.rs); the page draws into it as it loads, as in a
+            // browser. Pake waits for the page to finish loading.
+            let show_at_once = pake_config.runtime_app && !is_popover;
+            if !start_to_tray && show_at_once {
+                reveal_startup_window(window.clone(), init_fullscreen, is_popover, &startup_window_revealed);
+                drop(startup_window_revealed);
+            } else if !start_to_tray {
+                // Show window after state restoration to prevent position flashing
+                // once its first page finishes. A fallback keeps offline or stalled
+                // pages reachable without exposing a blank webview during normal startup.
                 let window_clone = window.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(tokio::time::Duration::from_millis(

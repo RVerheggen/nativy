@@ -46,6 +46,14 @@ const TITLE_BAR_ALLOWANCE: f64 = 40.0;
 #[cfg(target_os = "macos")]
 pub const TITLE_BAR_COLOR_FILE: &str = "title-bar-color.txt";
 
+/// Nativy: where the main window's last page background color is remembered
+/// (`page_background.js`), so the window can open at once in it.
+pub const PAGE_BACKGROUND_FILE: &str = "page-background.txt";
+
+/// Nativy: the window's color on a first start in dark mode, before the page
+/// has reported its own: the dark canvas of Chromium and WebKit.
+const DARK_PAGE: (u8, u8, u8) = (18, 18, 18);
+
 #[cfg(target_os = "macos")]
 fn prepare_macos_new_window_configuration(features: &NewWindowFeatures) -> tauri::Result<()> {
     let mtm = MainThreadMarker::new().ok_or_else(|| {
@@ -1242,6 +1250,21 @@ fn build_window(
             window_builder.initialization_script(include_str!("../inject/theme_refresh.js"));
     }
 
+    // Nativy: the main window opens at once (lib.rs), so it opens in the
+    // color its page had last time rather than white. A first start has none
+    // yet: it follows the theme, after the window is built.
+    let opens_at_once = config.runtime_app && label == "pake";
+    let page_background = opens_at_once
+        .then(|| app.path().app_data_dir().ok())
+        .flatten()
+        .and_then(|directory| crate::util::read_title_bar_color(&directory.join(PAGE_BACKGROUND_FILE)));
+    if opens_at_once {
+        window_builder = window_builder.initialization_script(include_str!("../inject/page_background.js"));
+    }
+    if let Some((red, green, blue)) = page_background {
+        window_builder = window_builder.background_color(tauri::window::Color(red, green, blue, 255));
+    }
+
     #[cfg(target_os = "macos")]
     if window_config.title_bar_follows_page() {
         window_builder =
@@ -1533,6 +1556,11 @@ fn build_window(
     window_builder = window_builder.on_navigation(|_| true);
 
     let window = window_builder.build()?;
+
+    if opens_at_once && page_background.is_none() && (window_config.dark_mode || window.theme().is_ok_and(|t| t == Theme::Dark)) {
+        let (red, green, blue) = DARK_PAGE;
+        let _ = window.set_background_color(Some(tauri::window::Color(red, green, blue, 255)));
+    }
 
     #[cfg(target_os = "linux")]
     {

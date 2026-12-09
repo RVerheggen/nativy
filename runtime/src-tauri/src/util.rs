@@ -441,8 +441,8 @@ pub fn write_last_url(path: &Path, url: &tauri::Url) -> std::io::Result<()> {
 }
 
 /// The title bar color last painted on macOS, stored as `r,g,b`, so the next
-/// launch opens in it instead of flashing the default bar first.
-#[cfg(any(target_os = "macos", test))]
+/// launch opens in it instead of flashing the default bar first. Nativy: the
+/// page background color (`PAGE_BACKGROUND_FILE`) is stored the same way.
 pub fn parse_title_bar_color(value: &str) -> Option<(u8, u8, u8)> {
     let mut parts = value
         .trim()
@@ -456,14 +456,12 @@ pub fn parse_title_bar_color(value: &str) -> Option<(u8, u8, u8)> {
     parts.next().is_none().then_some(color)
 }
 
-#[cfg(any(target_os = "macos", test))]
 pub fn read_title_bar_color(path: &Path) -> Option<(u8, u8, u8)> {
     std::fs::read_to_string(path)
         .ok()
         .and_then(|value| parse_title_bar_color(&value))
 }
 
-#[cfg(any(target_os = "macos", test))]
 pub fn write_title_bar_color(path: &Path, (red, green, blue): (u8, u8, u8)) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;

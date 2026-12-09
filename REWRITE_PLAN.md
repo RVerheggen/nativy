@@ -368,7 +368,7 @@ Questions from phase 2 (same rule):
 
 13. **Custom CSS with `@import`.** A constructed stylesheet can't hold `@import` rules, so they become `<link>` elements, which load only where the site's Content-Security-Policy allows their address. The rest of the CSS is never blocked. Taken: that, and the editor help could say so. Owner: add the hint to the custom CSS editor. Built 2026-12-10.
 14. **Deferred from phase 2:**
-    - Showing the window before the page loads. It needs a first-paint signal and a saved background colour on Windows; start-up already equals pake-cli's. Owner: do this before the runtime ships; the other two can wait.
+    - Showing the window before the page loads. It needs a first-paint signal and a saved background colour on Windows; start-up already equals pake-cli's. Built 2026-12-10: shown at once in the page's remembered colour (owner's choice). Owner: do this before the runtime ships; the other two can wait.
     - Extra IPC domains listed in the config.
     - One shared shortcut parser list (the runtime's) instead of the copies in `validate.rs` and `validation.ts`. The runtime now reports a bad shortcut, which Nativy shows on the app's page.
 15. **Start-up error dialogs on macOS and Linux** use the system's own tools (`osascript`; `zenity`, else `kdialog`) rather than a GUI library in the runtime. A Linux desktop with neither shows nothing; `last-error.txt` and Nativy's card still say why. Taken: that. Confirmed by the owner.

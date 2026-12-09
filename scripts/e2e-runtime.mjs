@@ -61,6 +61,10 @@ const page = `<!doctype html><html><head><title>Nativy E2E</title>
 { const meta = document.createElement("meta"); meta.httpEquiv = "Content-Security-Policy"; meta.content = ${JSON.stringify(CSP)}; document.head.append(meta); }
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const probeAtHead = css("--nativy-probe");
+// A second into the page, while a slow script still holds it up: an app
+// made from the runtime shows its window at once, not when the page is done.
+let whileLoading = null;
+setTimeout(() => { whileLoading = { visibility: document.visibilityState, readyState: document.readyState }; }, 1000);
 const violations = [];
 document.addEventListener("securitypolicyviolation", (e) => violations.push(e.violatedDirective + " " + (e.blockedURI || "inline")));
 let pageStyleBlocked = null;
@@ -83,7 +87,7 @@ window.addEventListener("load", async () => {
       // WebKitGTK can report no size at load, before the window is laid out.
       for (let i = 0; i < 40 && !(innerWidth > 0 && innerHeight > 0); i++) await sleep(250);
       const blocking = { ad: window.__nativyAd === true, control: window.__nativyControl === true, hidden: getComputedStyle(document.querySelector(".nativy-e2e-ad")).display === "none" };
-      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], screen: [screen.availWidth, screen.availHeight], imported, ipc, blocking });
+      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], screen: [screen.availWidth, screen.availHeight], imported, ipc, blocking, whileLoading });
       // The setting is 100. A remembered zoom from an older setting (90)
       // gives way once; a zoom chosen since then is kept.
       localStorage.setItem("nativyZoomSetting", "90");
@@ -114,8 +118,14 @@ const server = createServer((req, res) => {
     return res.end();
   }
   if (req.url === "/nativy-e2e-ad.js" || req.url === "/nativy-e2e-control.js") {
-    res.writeHead(200, { "Content-Type": "text/javascript" });
-    return res.end(req.url === "/nativy-e2e-ad.js" ? "window.__nativyAd = true;" : "window.__nativyControl = true;");
+    // The control script takes 2 seconds, so the page is still loading when
+    // it checks whether its window shows.
+    const delay = req.url === "/nativy-e2e-control.js" ? 2000 : 0;
+    setTimeout(() => {
+      res.writeHead(200, { "Content-Type": "text/javascript" });
+      res.end(req.url === "/nativy-e2e-ad.js" ? "window.__nativyAd = true;" : "window.__nativyControl = true;");
+    }, delay);
+    return;
   }
   if (req.url === "/extra.css") {
     res.writeHead(200, { "Content-Type": "text/css" });
@@ -218,10 +228,21 @@ async function webApp() {
   const b = first.blocking;
   check("blocking uses Nativy's cached lists: the ad script is blocked, the other loads", !b.ad && b.control, JSON.stringify(b));
   check("blocking hides elements, under a strict Content-Security-Policy", b.hidden, JSON.stringify(b));
+  const w8 = first.whileLoading;
+  check("the window shows while the page is still loading", w8?.visibility === "visible" && w8?.readyState === "loading", JSON.stringify(w8));
   const reset = await waitForReport(app, (r) => r.step === 1, "the reload after a changed Zoom setting");
   check("a changed Zoom setting wins over the remembered zoom", reset.zoom === "100%", reset.zoom ?? reset.error);
   const kept = await waitForReport(app, (r) => r.step === 2, "the reload after zooming");
   check("zoom chosen since the setting changed is kept", kept.zoom === "80%", kept.zoom ?? kept.error);
+  // The page's background (its custom CSS) is remembered a moment after
+  // load, so the next start opens the window in it.
+  const colourFile = join(dataBase, app.identifier, "page-background.txt");
+  let colour = "";
+  for (let i = 0; i < 20 && colour !== "18,52,86"; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    colour = existsSync(colourFile) ? readFileSync(colourFile, "utf8").trim() : "";
+  }
+  check("the page's background colour is remembered for the next start", colour === "18,52,86", colour || "no page-background.txt");
   await stop(app);
 }
 

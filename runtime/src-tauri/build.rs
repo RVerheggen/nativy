@@ -23,6 +23,7 @@ fn main() {
             "titlebar_double_click",
             "quit_app",
             "reveal_download",
+            "set_page_background",
         ]),
     ))
     .expect("Failed to build Pake permissions")

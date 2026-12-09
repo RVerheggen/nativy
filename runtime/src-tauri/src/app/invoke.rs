@@ -1403,6 +1403,20 @@ pub async fn update_theme_mode(app: AppHandle, mode: String) {
     }
 }
 
+/// Nativy: remembers the main window's page background color for its next
+/// start (`page_background.js`), which opens the window at once in it.
+/// Remote pages can call this: it takes only bounded RGB channels and only
+/// writes that one file.
+#[command]
+pub fn set_page_background(window: WebviewWindow, red: u8, green: u8, blue: u8) -> Result<(), String> {
+    if window.label() != "pake" {
+        return Ok(());
+    }
+    let directory = window.app_handle().path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::util::write_title_bar_color(&directory.join(crate::app::window::PAGE_BACKGROUND_FILE), (red, green, blue))
+        .map_err(|e| format!("Could not remember the page color: {e}"))
+}
+
 /// Paints the window behind a transparent macOS title bar with the color at
 /// the top of the page. Remote pages can call this, so it takes only bounded
 /// RGB channels and changes nothing but the calling window's background.

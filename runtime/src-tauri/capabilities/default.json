@@ -18,6 +18,7 @@
     "allow-titlebar-double-click",
     "allow-quit-app",
     "allow-reveal-download",
+    "allow-set-page-background",
     "opener:allow-open-url",
     "opener:allow-default-urls",
     "core:window:allow-theme",

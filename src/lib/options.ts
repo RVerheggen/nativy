@@ -135,6 +135,10 @@ export const OPTIONS: OptionDef[] = [
     disabledWhen: (o) => (o.showSystemTray ? null : "Needs the system tray icon."),
   },
   {
+    key: "launchAtLogin", label: "Open at sign-in", group: "behaviour", kind: "bool",
+    help: "The app opens when you sign in to your computer, hidden in the tray if Start hidden in the tray is on. It takes effect the next time the app starts. Apps built with pake-cli don't open at sign-in.",
+  },
+  {
     key: "hideOnClose", label: "When the window closes", group: "behaviour", kind: "tri",
     trueLabel: "Hide it, keep running", falseLabel: "Quit the app",
     defaultLabel: (os) => (os === "macos" ? "Platform default (hide)" : "Platform default (quit)"),

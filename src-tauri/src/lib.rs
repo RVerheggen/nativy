@@ -10,6 +10,7 @@ mod envcheck;
 mod filterlists;
 mod error;
 mod linuxapp;
+mod loginitem;
 mod macapp;
 mod macsign;
 mod models;

@@ -21,6 +21,7 @@ const TOPICS: [RegExp, string][] = [
   [/^Menu entry: /, "Menu entry"],
   [/^Signing(: | as )/, "Signing"],
   [/^Logins: /, "Sign-ins"],
+  [/^At sign-in: /, "At sign-in"],
   [/^Output: /, "App"],
   [/^Could not make the app: /, "Not made"],
 ];

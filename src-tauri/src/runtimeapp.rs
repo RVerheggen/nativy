@@ -77,6 +77,10 @@ pub struct Places {
     /// Nativy's shared cache of filter lists (`filterlists`). None leaves
     /// blocking apps with the lists built into the runtime.
     pub filters: Option<PathBuf>,
+    /// Where an app's login item is, named by its identifier: macOS
+    /// `~/Library/LaunchAgents`, Linux `~/.config/autostart`. Windows keeps
+    /// it as a value of the user's Run key instead.
+    pub login_items: PathBuf,
 }
 
 impl Places {
@@ -88,15 +92,25 @@ impl Places {
             icons: PathBuf::new(),
             signing: None,
             filters: None,
+            login_items: PathBuf::new(),
         }
     }
 
     pub fn macos(home: &Path, signing: Option<PathBuf>) -> Places {
-        Places { os: "macos", programs: home.join("Applications"), start_menu: PathBuf::new(), icons: PathBuf::new(), signing, filters: None }
+        Places {
+            os: "macos",
+            programs: home.join("Applications"),
+            start_menu: PathBuf::new(),
+            icons: PathBuf::new(),
+            signing,
+            filters: None,
+            login_items: home.join("Library").join("LaunchAgents"),
+        }
     }
 
-    /// `data_home` is `$XDG_DATA_HOME`, usually `~/.local/share`.
-    pub fn linux(data_home: &Path) -> Places {
+    /// `data_home` is `$XDG_DATA_HOME`, usually `~/.local/share`, and
+    /// `config_home` `$XDG_CONFIG_HOME`, usually `~/.config`.
+    pub fn linux(data_home: &Path, config_home: &Path) -> Places {
         Places {
             os: "linux",
             programs: data_home.join("nativy").join("apps"),
@@ -104,6 +118,22 @@ impl Places {
             icons: data_home.join("icons"),
             signing: None,
             filters: None,
+            login_items: config_home.join("autostart"),
+        }
+    }
+
+    /// Removes the app's login item, which the app itself writes when it
+    /// starts with Open at sign-in on. Nothing there is fine.
+    pub fn remove_login_item(&self, identifier: &str) {
+        match self.os {
+            "macos" => drop(std::fs::remove_file(self.login_items.join(format!("{identifier}.plist")))),
+            "linux" => drop(std::fs::remove_file(self.login_items.join(format!("{identifier}.desktop")))),
+            _ => {
+                #[cfg(windows)]
+                if self.login_items.as_os_str().is_empty() {
+                    crate::winbrand::remove_login_item(identifier);
+                }
+            }
         }
     }
 
@@ -117,6 +147,7 @@ impl Places {
             icons: root.join("icons"),
             signing: None,
             filters: None,
+            login_items: root.join("login items"),
         }
     }
 
@@ -205,6 +236,9 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>, os: &str) -> Value {
     config.insert("download_dir".into(), json!(o.download_dir.trim()));
     config.insert("multi_instance".into(), json!(o.multi_instance));
     config.insert("multi_window".into(), json!(o.multi_window));
+    // The app keeps its own login item in step when it starts (the runtime's
+    // autostart.rs); Nativy removes it when the option is off or the app goes.
+    config.insert("launch_at_login".into(), json!(o.launch_at_login));
     let groups = blocking_groups(o);
     if !groups.is_empty() {
         config.insert("content_blocking".into(), json!(groups));
@@ -486,11 +520,23 @@ pub fn create(
         }
         None => None,
     };
-    match places.os {
+    let made = match places.os {
         "windows" => create_windows(app, runtime, icon, square.as_ref(), places, &mut log),
         "macos" => create_macos(app, runtime, square.as_ref(), places, &mut log),
         _ => create_linux(app, runtime, square.as_ref(), places, &mut log),
+    }?;
+    // Open at sign-in: the item names the new path, also of a renamed app.
+    let executable = match places.os {
+        "macos" => Path::new(&made.path).join("Contents").join("MacOS").join(exe_stem(&app.name)),
+        _ => PathBuf::from(&made.path),
+    };
+    let enabled = app.options.launch_at_login;
+    match crate::loginitem::sync(places, &app.identifier, &app.name, &executable, enabled) {
+        Ok(()) if enabled => log("[nativy] At sign-in: the app opens when you sign in.".into()),
+        Ok(()) => {}
+        Err(e) => log(format!("[nativy] At sign-in: could not add the app ({e}); it adds itself when it next starts.")),
     }
+    Ok(made)
 }
 
 /// What every platform puts in the app's `nativy` folder: its settings, page
@@ -848,6 +894,14 @@ fn shortcut_path(places: &Places, stem: &str, record: &Record) -> PathBuf {
 /// Nothing to do for an app built with pake-cli.
 pub fn remove(app: &AppEntry, places: &Places) -> Result<(), String> {
     let running = || Err(format!("{} is open. Close it, then try again.", app.name));
+    let removed = remove_installed(app, places, running);
+    if removed.is_ok() {
+        places.remove_login_item(&app.identifier);
+    }
+    removed
+}
+
+fn remove_installed(app: &AppEntry, places: &Places, running: impl Fn() -> Result<(), String>) -> Result<(), String> {
     match places.os {
         "macos" => {
             let Some(bundle) = find_bundle(&places.programs, &app.identifier) else {

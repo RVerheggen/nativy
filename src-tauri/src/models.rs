@@ -38,6 +38,9 @@ pub struct AppOptions {
     // Behaviour (R-BEH-*)
     pub show_system_tray: bool,
     pub start_to_tray: bool,
+    /// Open when the user signs in. Apps made from the runtime only: the app
+    /// keeps its own login item in step each time it starts.
+    pub launch_at_login: bool,
     /// `None` keeps Pake's platform default (true on macOS, false elsewhere).
     pub hide_on_close: Option<bool>,
     pub activation_shortcut: String,
@@ -124,6 +127,7 @@ impl Default for AppOptions {
             zoom: 100,
             show_system_tray: false,
             start_to_tray: false,
+            launch_at_login: false,
             hide_on_close: None,
             activation_shortcut: String::new(),
             multi_window: false,

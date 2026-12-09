@@ -19,6 +19,8 @@ export interface AppOptions {
   zoom: number;
   showSystemTray: boolean;
   startToTray: boolean;
+  /** Apps made from the runtime only. */
+  launchAtLogin: boolean;
   hideOnClose: boolean | null;
   activationShortcut: string;
   multiWindow: boolean;
@@ -74,6 +76,7 @@ export const DEFAULT_OPTIONS: AppOptions = {
   zoom: 100,
   showSystemTray: false,
   startToTray: false,
+  launchAtLogin: false,
   hideOnClose: null,
   activationShortcut: "",
   multiWindow: false,

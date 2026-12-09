@@ -348,7 +348,8 @@ pub fn runtime_places(handle: &AppHandle) -> AppResult<runtimeapp::Places> {
             runtimeapp::Places::macos(&resolver.home_dir().map_err(io)?, Some(signing))
         }
         // `data_dir` is $XDG_DATA_HOME, usually ~/.local/share.
-        "linux" => runtimeapp::Places::linux(&resolver.data_dir().map_err(io)?),
+        // `config_dir` is $XDG_CONFIG_HOME, usually ~/.config.
+        "linux" => runtimeapp::Places::linux(&resolver.data_dir().map_err(io)?, &resolver.config_dir().map_err(io)?),
         _ => runtimeapp::Places::new(&resolver.local_data_dir().map_err(io)?, &resolver.data_dir().map_err(io)?),
     };
     places.filters = Some(crate::filterlists::dir(&handle.state::<AppState>().paths.data_dir));

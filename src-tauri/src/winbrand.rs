@@ -250,7 +250,7 @@ pub fn version_info(text: &VersionText) -> Vec<u8> {
 }
 
 #[cfg(windows)]
-pub use windows_impl::{create_shortcut, register_uninstall, remove_shortcut, unregister_uninstall, write_resources};
+pub use windows_impl::{create_shortcut, register_uninstall, remove_login_item, remove_shortcut, set_login_item, unregister_uninstall, write_resources};
 
 #[cfg(windows)]
 mod windows_impl {
@@ -270,7 +270,7 @@ mod windows_impl {
         LOAD_LIBRARY_AS_DATAFILE, LOAD_LIBRARY_AS_IMAGE_RESOURCE,
     };
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE,
+        RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteTreeW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE,
         REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ,
     };
     use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
@@ -500,6 +500,8 @@ mod windows_impl {
     }
 
     const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
+    /// The user's login items (Open at sign-in), one value per app.
+    const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
     /// An entry in Settings > Apps for the app, under the current user (no
     /// administrator rights). Uninstalling it closes the app and removes
@@ -517,7 +519,7 @@ mod windows_impl {
     ) -> Result<(), String> {
         let exe_name = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let uninstall = format!(
-            "cmd.exe /d /c \"taskkill /f /im \"{exe_name}\" >nul 2>&1 & ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\" & del /f /q \"{}\" & reg delete \"HKCU\\{UNINSTALL}{identifier}\" /f >nul\"",
+            "cmd.exe /d /c \"taskkill /f /im \"{exe_name}\" >nul 2>&1 & ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\" & del /f /q \"{}\" & reg delete \"HKCU\\{RUN}\" /v \"{identifier}\" /f >nul 2>&1 & reg delete \"HKCU\\{UNINSTALL}{identifier}\" /f >nul\"",
             dir.display(),
             lnk.display(),
         );
@@ -560,6 +562,34 @@ mod windows_impl {
             }
         }
         Ok(())
+    }
+
+    /// Removes the app's value from the user's Run key, which the app sets
+    /// itself when it starts with Open at sign-in on.
+    pub fn remove_login_item(identifier: &str) {
+        let run = HSTRING::from(RUN);
+        let name = HSTRING::from(identifier);
+        // SAFETY: a plain registry call with NUL-terminated strings.
+        unsafe {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, &run, &name);
+        }
+    }
+
+    /// Sets the app's value in the user's Run key: its quoted path, as the
+    /// app itself writes it (the runtime's autostart.rs).
+    pub fn set_login_item(identifier: &str, exe: &Path) -> Result<(), String> {
+        let mut key = HKEY::default();
+        let command: Vec<u8> =
+            format!("\"{}\"", exe.display()).encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect();
+        // SAFETY: `key` is closed below; every string is a NUL-terminated HSTRING.
+        unsafe {
+            RegCreateKeyExW(HKEY_CURRENT_USER, &HSTRING::from(RUN), None, None, REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut key, None)
+                .ok()
+                .map_err(|e| format!("cannot open the login items: {e}"))?;
+            let set = RegSetValueExW(key, &HSTRING::from(identifier), None, REG_SZ, Some(&command));
+            let _ = RegCloseKey(key);
+            set.ok().map_err(|e| format!("cannot add the login item: {e}"))
+        }
     }
 
     pub fn unregister_uninstall(identifier: &str) {

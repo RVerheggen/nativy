@@ -21,6 +21,10 @@ export interface AppOptions {
   startToTray: boolean;
   /** Apps made from the runtime only. */
   launchAtLogin: boolean;
+  /** macOS, apps made from the runtime only. */
+  titleBarFollowsPage: boolean;
+  navigationButtons: boolean;
+  hideDockIcon: boolean;
   hideOnClose: boolean | null;
   activationShortcut: string;
   multiWindow: boolean;
@@ -77,6 +81,9 @@ export const DEFAULT_OPTIONS: AppOptions = {
   showSystemTray: false,
   startToTray: false,
   launchAtLogin: false,
+  titleBarFollowsPage: false,
+  navigationButtons: false,
+  hideDockIcon: false,
   hideOnClose: null,
   activationShortcut: "",
   multiWindow: false,

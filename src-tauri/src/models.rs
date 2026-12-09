@@ -32,12 +32,18 @@ pub struct AppOptions {
     pub hide_title_bar: bool,
     /// Windows and Linux only.
     pub hide_window_decorations: bool,
+    /// macOS only, runtime apps only: the title bar takes the page's colour.
+    pub title_bar_follows_page: bool,
+    /// macOS only, runtime apps only: Back and Forward in the title bar.
+    pub navigation_buttons: bool,
     pub dark_mode: bool,
     pub zoom: u32,
 
     // Behaviour (R-BEH-*)
     pub show_system_tray: bool,
     pub start_to_tray: bool,
+    /// macOS only, runtime apps only: no Dock icon while the menu bar icon is on.
+    pub hide_dock_icon: bool,
     /// Open when the user signs in. Apps made from the runtime only: the app
     /// keeps its own login item in step each time it starts.
     pub launch_at_login: bool,
@@ -123,10 +129,13 @@ impl Default for AppOptions {
             always_on_top: false,
             hide_title_bar: false,
             hide_window_decorations: false,
+            title_bar_follows_page: false,
+            navigation_buttons: false,
             dark_mode: false,
             zoom: 100,
             show_system_tray: false,
             start_to_tray: false,
+            hide_dock_icon: false,
             launch_at_login: false,
             hide_on_close: None,
             activation_shortcut: String::new(),

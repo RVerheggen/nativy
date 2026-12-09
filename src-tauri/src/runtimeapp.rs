@@ -195,6 +195,10 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>, os: &str) -> Value {
     // Each platform has its own way to drop the title bar.
     put("hide_title_bar", json!(os == "macos" && o.hide_title_bar));
     put("hide_window_decorations", json!(os != "macos" && o.hide_window_decorations));
+    // macOS extras of the runtime; the hidden title bar wins over the colour.
+    put("transparent_title_bar", json!(os == "macos" && o.title_bar_follows_page && !o.hide_title_bar));
+    put("navigation_buttons", json!(os == "macos" && o.navigation_buttons));
+    put("hide_dock_icon", json!(os == "macos" && o.hide_dock_icon && o.show_system_tray));
     put("always_on_top", json!(o.always_on_top));
     put("dark_mode", json!(o.dark_mode));
     put("activation_shortcut", json!(o.activation_shortcut.trim()));
@@ -995,7 +999,7 @@ mod tests {
             "hide_title_bar", "hide_window_decorations", "always_on_top", "dark_mode", "activation_shortcut",
             "disabled_web_shortcuts", "hide_on_close", "incognito", "restore_last_url", "password_autosave", "title",
             "enable_wasm", "start_to_tray", "force_internal_navigation", "internal_url_regex", "enable_find", "zoom",
-            "ignore_certificate_errors", "new_window",
+            "ignore_certificate_errors", "new_window", "transparent_title_bar", "navigation_buttons", "hide_dock_icon",
         ];
         for key in w.keys() {
             assert!(known.contains(&key.as_str()), "{key}");
@@ -1059,6 +1063,32 @@ mod tests {
 
         a.options.internal_url_regex = "^https://only/".into();
         assert_eq!(window(&app_json(&a, None, "windows"))["internal_url_regex"], "^https://only/");
+    }
+
+    /// The macOS extras reach only macOS; the hidden title bar wins over
+    /// the page's colour, and the Dock icon goes only with the menu bar icon.
+    #[test]
+    fn the_macos_extras_follow_their_limits() {
+        let mut a = app();
+        a.options.title_bar_follows_page = true;
+        a.options.navigation_buttons = true;
+        a.options.hide_dock_icon = true;
+        let mac = |a: &AppEntry| window(&app_json(a, None, "macos")).clone();
+        let w = mac(&a);
+        assert_eq!((w["transparent_title_bar"].clone(), w["navigation_buttons"].clone(), w["hide_dock_icon"].clone()), (json!(true), json!(true), json!(false)));
+        a.options.show_system_tray = true;
+        a.options.hide_title_bar = true;
+        let w = mac(&a);
+        assert_eq!((w["transparent_title_bar"].clone(), w["hide_dock_icon"].clone()), (json!(false), json!(true)));
+        let w = window(&app_json(&a, None, "windows")).clone();
+        for key in ["transparent_title_bar", "navigation_buttons", "hide_dock_icon"] {
+            assert_eq!(w[key], false, "{key}");
+        }
+        // Every one is a field the runtime's config reads.
+        let config = include_str!("../../runtime/src-tauri/src/app/config.rs");
+        for key in ["transparent_title_bar", "navigation_buttons", "hide_dock_icon", "launch_at_login"] {
+            assert!(config.contains(&format!("pub {key}: bool")), "{key}");
+        }
     }
 
     #[test]

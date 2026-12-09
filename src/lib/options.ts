@@ -121,6 +121,15 @@ export const OPTIONS: OptionDef[] = [
     help: "Overlay title bar with a 20 px drag strip at the top of the page. Windows and Linux use a frameless window instead.",
   },
   {
+    key: "titleBarFollowsPage", label: "Title bar in the page's colour", group: "window", kind: "bool", platforms: ["macos"],
+    help: "The title bar takes the colour along the top of the page, so it reads as part of it. Apps built with pake-cli keep a standard title bar.",
+    disabledWhen: (o) => (o.hideTitleBar ? "The hidden title bar already shows the page up to the top." : null),
+  },
+  {
+    key: "navigationButtons", label: "Back and Forward buttons", group: "window", kind: "bool", platforms: ["macos"],
+    help: "In the title bar, beside the window buttons, for going back without a trackpad swipe or Cmd-[. Apps built with pake-cli have none.",
+  },
+  {
     key: "hideWindowDecorations", label: "Frameless window", group: "window", kind: "bool", platforms: ["windows", "linux"],
     help: "No title bar or border; drag the 20 px strip at the top. Close with Ctrl+W or Alt+F4, quit with Ctrl+Q. There is no resize border. macOS uses a hidden title bar instead.",
   },
@@ -133,6 +142,11 @@ export const OPTIONS: OptionDef[] = [
   {
     key: "startToTray", label: "Start hidden in the tray", group: "behaviour", kind: "bool",
     disabledWhen: (o) => (o.showSystemTray ? null : "Needs the system tray icon."),
+  },
+  {
+    key: "hideDockIcon", label: "No Dock icon", group: "behaviour", kind: "bool", platforms: ["macos"],
+    help: "The app lives in its menu bar icon, like a music player left playing, and stays out of the Dock and Cmd-Tab. Apps built with pake-cli keep their Dock icon.",
+    disabledWhen: (o) => (o.showSystemTray ? null : "Needs the system tray icon, to open the app again."),
   },
   {
     key: "launchAtLogin", label: "Open at sign-in", group: "behaviour", kind: "bool",

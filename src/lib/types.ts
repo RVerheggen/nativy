@@ -137,6 +137,8 @@ export interface BuildRecord {
   command: string;
   /** Made from Nativy's runtime rather than built with pake-cli. */
   runtime?: boolean;
+  /** That runtime's version. */
+  runtimeVersion?: string;
 }
 
 /** Problems from the last start of an app made from the runtime. */
@@ -218,6 +220,8 @@ export interface Snapshot {
   dataDir: string;
   version: string;
   pakeVersion: string;
+  /** The runtime Nativy makes apps from. */
+  runtimeVersion: string;
   building: { appId: string; startedAt: number } | null;
   /** Apps waiting to build, in order. */
   queue: string[];

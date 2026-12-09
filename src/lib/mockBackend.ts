@@ -101,6 +101,11 @@ function demoApps(os: OS): AppEntry[] {
   return [
     ready(base("Tasks", "https://tasks.example.com/", 1)),
     { ...ready(base("Whiteboard", "https://board.example.net/", 2)), status: "outdated" },
+    // Made from an older runtime: the Applications page offers Update apps.
+    (() => {
+      const app = ready(base("Mail", "https://mail.example.org/", 5));
+      return { ...app, lastBuild: app.lastBuild && { ...app.lastBuild, command: "nativy-runtime", runtime: true, runtimeVersion: "0.0.9" } };
+    })(),
     {
       ...base("Notes", "https://notes.example.com/", 3),
       status: "failed",
@@ -278,6 +283,7 @@ export function createMockBackend(): Backend {
         dataDir: os === "windows" ? "C:\\Users\\you\\AppData\\Roaming\\app.nativy.desktop" : "~/.local/share/app.nativy.desktop",
         version: "0.1.0 (browser preview)",
         pakeVersion: "3.21.0",
+        runtimeVersion: "0.1.0",
         building: building ? { appId: building.appId, startedAt: building.startedAt } : null,
         queue,
       };

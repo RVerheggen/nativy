@@ -30,6 +30,7 @@ fn snapshot(state: &AppState, handle: &AppHandle) -> Snapshot {
         data_dir: state.paths.data_dir.display().to_string(),
         version: handle.package_info().version.to_string(),
         pake_version: pake::PAKE_CLI_VERSION.into(),
+        runtime_version: crate::runtimeapp::RUNTIME_VERSION.into(),
         building: state.active().as_ref().map(|b| ActiveBuildInfo { app_id: b.app_id.clone(), started_at: b.started_at }),
         queue: state.queued_ids(),
     }

@@ -148,6 +148,7 @@ pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>, notes: &[S
             error: None,
             command: command.clone(),
             runtime: false,
+            runtime_version: None,
         });
     })?;
 
@@ -392,6 +393,7 @@ fn make_from_runtime(
             error: None,
             command: command.clone(),
             runtime: true,
+            runtime_version: Some(runtimeapp::RUNTIME_VERSION.into()),
         });
     })?;
     let _ = handle.emit(EVENT_STARTED, BuildStartedEvent { app: updated, started_at });
@@ -641,6 +643,7 @@ fn record_start_failure(handle: &AppHandle, app_id: &str, e: AppError) {
             error: Some(failure),
             command: String::new(),
             runtime: false,
+            runtime_version: None,
         });
     });
     let _ = std::fs::write(

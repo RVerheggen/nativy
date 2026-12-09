@@ -219,6 +219,10 @@ pub struct BuildRecord {
     /// Made from Nativy's runtime rather than built with pake-cli.
     #[serde(default)]
     pub runtime: bool,
+    /// The runtime's version, for an app made from it: Nativy offers
+    /// **Update apps** when it bundles another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -392,6 +396,8 @@ pub struct Snapshot {
     pub data_dir: String,
     pub version: String,
     pub pake_version: String,
+    /// The runtime Nativy makes apps from.
+    pub runtime_version: String,
     pub building: Option<ActiveBuildInfo>,
     /// Apps waiting to build, in order.
     pub queue: Vec<String>,

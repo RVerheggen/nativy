@@ -1,7 +1,7 @@
 import { useMemo, useState, type RefObject } from "react";
-import { LayoutGrid, List, Plus, Search } from "lucide-react";
+import { LayoutGrid, List, Plus, RefreshCw, Search } from "lucide-react";
 import { ApplicationGrid, EmptyState, ShortcutHint, type AppActions } from "../components/app";
-import { Button, IconButton, Input } from "../components/controls";
+import { Button, Callout, IconButton, Input } from "../components/controls";
 import { useStore } from "../lib/store";
 import { modKey } from "../lib/format";
 import type { AppEntry } from "../lib/types";
@@ -35,6 +35,14 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
     reveal: (id) => void revealApp(id).catch(() => {}),
     remove: (id) => setRemoving(apps.find((a) => a.id === id) ?? null),
     unqueue: (id) => void cancelBuild(id).catch(() => {}),
+  };
+
+  // Apps made from an older runtime than the one this Nativy brings.
+  const outdated = snapshot.settings.buildWithPakeCli
+    ? []
+    : apps.filter((a) => a.lastBuild?.ok && a.lastBuild.runtime && a.lastBuild.runtimeVersion !== snapshot.runtimeVersion);
+  const updateApps = () => {
+    for (const app of outdated) void buildApp(app.id).catch(() => {});
   };
 
   const setLayoutPersist = (l: "list" | "grid") => {
@@ -75,6 +83,22 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
         </EmptyState>
       ) : (
         <>
+          {outdated.length > 0 && (
+            <Callout
+              icon={<RefreshCw size={16} />}
+              title={outdated.length === 1 ? "1 app uses an older runtime" : `${outdated.length} apps use an older runtime`}
+            >
+              <p>
+                This version of Nativy brings runtime {snapshot.runtimeVersion}. Updating remakes each app in a moment; its logins and settings stay.
+                Close the apps first.
+              </p>
+              <div style={{ marginTop: 8 }}>
+                <Button size="sm" variant="primary" icon={<RefreshCw size={14} />} onClick={updateApps}>
+                  Update apps
+                </Button>
+              </div>
+            </Callout>
+          )}
           <div className="toolbar">
             <div className="input-group input-group--suffix toolbar__search">
               <Search size={15} className="input-group__icon" aria-hidden />

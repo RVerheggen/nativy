@@ -72,19 +72,40 @@ pub(crate) fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     Ok((rgba, info.width, info.height))
 }
 
-/// Centre a non-square image on a transparent square, so scaling keeps its
-/// proportions.
+/// The empty space an icon keeps around its drawing, per side, as a part of
+/// the icon: about what Windows' own app icons leave.
+const MARGIN: f64 = 1.0 / 16.0;
+
+/// Centre an image on a transparent square, so scaling keeps its
+/// proportions. A wide transparent border is cut down to [`MARGIN`]: site
+/// icons often draw the logo in the middle two thirds (youtube.com's does),
+/// which looks small in the taskbar beside other apps. A drawing that
+/// already fills its image, or has a background, is left as it is.
 pub(crate) fn square_canvas(rgba: &[u8], w: u32, h: u32) -> (Vec<u8>, u32) {
-    if w == h {
-        return (rgba.to_vec(), w);
-    }
-    let side = w.max(h);
-    let mut out = vec![0u8; (side * side * 4) as usize];
-    let (ox, oy) = ((side - w) / 2, (side - h) / 2);
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
     for y in 0..h {
-        let src = (y * w * 4) as usize;
+        for x in 0..w {
+            // Faint pixels, such as the edge of a soft shadow, do not count.
+            if rgba[((y * w + x) * 4 + 3) as usize] > 8 {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+        }
+    }
+    let drawn = (x0 <= x1).then(|| (x1 - x0 + 1).max(y1 - y0 + 1));
+    let (x0, y0, cw, ch, side) = match drawn {
+        Some(drawn) if (drawn as f64) < w.max(h) as f64 * (1.0 - 2.0 * MARGIN) => {
+            let side = (drawn as f64 / (1.0 - 2.0 * MARGIN)).ceil() as u32;
+            (x0, y0, x1 - x0 + 1, y1 - y0 + 1, side)
+        }
+        _ if w == h => return (rgba.to_vec(), w),
+        _ => (0, 0, w, h, w.max(h)),
+    };
+    let mut out = vec![0u8; (side * side * 4) as usize];
+    let (ox, oy) = ((side - cw) / 2, (side - ch) / 2);
+    for y in 0..ch {
+        let src = (((y + y0) * w + x0) * 4) as usize;
         let dst = (((y + oy) * side + ox) * 4) as usize;
-        out[dst..dst + (w * 4) as usize].copy_from_slice(&rgba[src..src + (w * 4) as usize]);
+        out[dst..dst + (cw * 4) as usize].copy_from_slice(&rgba[src..src + (cw * 4) as usize]);
     }
     (out, side)
 }
@@ -641,6 +662,41 @@ mod tests {
         for needle in ["StringFileInfo", "040904B0", "FileDescription", "Twitch.exe", "VarFileInfo", "Translation"] {
             assert!(text.contains(needle), "{needle}");
         }
+    }
+
+    #[test]
+    fn a_wide_transparent_border_is_cut_to_the_margin() {
+        // youtube.com's icon: 512 px, the logo only 334 x 233 in the middle.
+        let (w, h) = (512u32, 512u32);
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for y in 140..373 {
+            for x in 89..423 {
+                rgba[((y * w + x) * 4) as usize..][..4].copy_from_slice(&[255, 0, 51, 255]);
+            }
+        }
+        let (out, side) = square_canvas(&rgba, w, h);
+        // The logo now spans the icon but for 1/16 on each side.
+        assert_eq!(side, (334.0 / (1.0 - 2.0 * MARGIN)).ceil() as u32);
+        let alpha = |x: u32, y: u32| out[((y * side + x) * 4 + 3) as usize];
+        let (left, top) = ((side - 334) / 2, (side - 233) / 2);
+        assert_eq!(alpha(left, top), 255);
+        assert_eq!(alpha(left - 1, top), 0);
+        assert_eq!(alpha(left + 333, top + 232), 255);
+        assert_eq!(alpha(left + 334, top + 232), 0);
+
+        // A drawing that fills its square, or a blank image, stays as it is.
+        let full = [9u8, 9, 9, 255].repeat(64 * 64);
+        assert_eq!(square_canvas(&full, 64, 64), (full.clone(), 64));
+        let blank = vec![0u8; 64 * 64 * 4];
+        assert_eq!(square_canvas(&blank, 64, 64), (blank.clone(), 64));
+        // A margin already near 1/16 is kept, not tightened.
+        let mut near = vec![0u8; 64 * 64 * 4];
+        for y in 3..61 {
+            for x in 3..61 {
+                near[((y * 64 + x) * 4 + 3) as usize] = 255;
+            }
+        }
+        assert_eq!(square_canvas(&near, 64, 64).1, 64);
     }
 
     #[test]

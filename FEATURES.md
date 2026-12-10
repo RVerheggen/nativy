@@ -2,6 +2,8 @@
 
 > See [`FEATURE_AUDIT.md`](FEATURE_AUDIT.md) for the audit behind these requirements. It covers Pake V3.21.0, commit `705f738`, and gives the source files, test coverage and platform evidence for each feature. Requirement IDs such as **R-WIN-3** refer to the [coverage checklist](#11-pake-capability-coverage-checklist).
 
+> **Since 0.3.0** Nativy no longer runs pake-cli: every app is made from its own runtime (see [REWRITE_PLAN.md](REWRITE_PLAN.md)). The requirements below were written for pake-cli builds; those about its process, config file, cache and packaging options (R-PKG-*) no longer apply.
+
 ## 1. Project Objective
 
 Nativy is a custom-developed desktop application based on the open-source Pake project.

@@ -2,7 +2,7 @@
 
 **From web to native.** Nativy is a small desktop app that turns websites, and local HTML, into standalone desktop applications for Windows, macOS and Linux.
 
-It is built with Tauri 2, Rust, Vite, React and TypeScript. Since 0.2.0 Nativy makes each app from its own runtime, a modified version of [Pake](https://github.com/tw93/Pake)'s, in about a second and without build tools. The older way, compiling each app with pake-cli, remains as a legacy setting until 0.3.0.
+It is built with Tauri 2, Rust, Vite, React and TypeScript. Nativy makes each app from its own runtime, a modified version of [Pake](https://github.com/tw93/Pake)'s, in about a second and without build tools. Until 0.3.0 it could also compile apps with pake-cli; apps built that way offer to move to the runtime.
 
 ## What it does
 
@@ -16,29 +16,9 @@ It is built with Tauri 2, Rust, Vite, React and TypeScript. Since 0.2.0 Nativy m
 
 `runtime/` is Pake's runtime template (V3.22.0), modified for Nativy: the app's settings, identity and pages live in a `nativy` folder next to a copy of one prebuilt program, so making an app means copying that program and writing its settings. [REWRITE_PLAN.md](REWRITE_PLAN.md) explains the design, [FEATURE_AUDIT.md](FEATURE_AUDIT.md) §13 the changes made to Pake's behaviour, and `runtime/NOTICE.md` lists them.
 
-### Legacy: how Nativy uses pake-cli
-
-WebAssembly apps, debug builds, and every app when **Build with pake-cli (legacy)** is on in Settings, are still compiled with pake-cli. That needs Node.js, Rust and the platform's build tools, which Settings checks.
-
-Nativy covers the gaps the [feature audit](FEATURE_AUDIT.md) found. [FEATURES.md](FEATURES.md) lists every Pake option and how Nativy handles it.
-
-| Concern | What Nativy does |
-| --- | --- |
-| Version drift | Pins pake-cli **3.21.0**. It uses a global `pake` only on the same 3.21 line, otherwise `npx pake-cli@3.21.0`. |
-| Config | One `--config <file> --json` file per build. It uses the camelCase keys from Pake's schema and absolute paths only. |
-| Privacy | Always passes an icon, so pake-cli never sends the site's address to third-party logo services. Without an image of your own, Nativy fetches the site's icon from the site itself (its HTML, web app manifest or `/favicon.ico`), else uses the app's monogram. |
-| Identity | Generates a stable `identifier` once per app, so renaming keeps the app's data. |
-| Launching | Always sets `keepBinary`, so Nativy can start the built app. |
-| Outputs | Each build gets its own folder. Pake writes `<name>.<ext>` into the working directory and overwrites silently. |
-| Cache | `CARGO_TARGET_DIR` points to Nativy's cache folder instead of the npm package. |
-| Results | Reads the single JSON line from stdout and streams stderr as the build log. Handles exit codes 2, 3, 4 and 1. |
-| Cancel | Kills the whole process tree (`taskkill /T /F` on Windows, the process group elsewhere), then removes the stale `.pake-build.lock` and Pake's temporary workspaces. Closing Nativy during a build asks first, then cancels the same way before it quits. |
-| Validation | Checks the app name, version (MSI rules), proxy scheme (http/socks5), global shortcut, safe domains and internal-URL regex (compiled with Node, as the app does). Checks happen before a build. |
-| Profiles | Keeps app names unique, because pake-cli shares a browser profile between apps of the same name on Windows and Linux. |
-
 ### Content blocking, honestly
 
-Apps made from the runtime can block ads, trackers and cookie notices with public filter lists (EasyList, EasyPrivacy, AdGuard's Cookie Notices, EasyList China), which Nativy keeps up to date for every app. Ads played inside a video (YouTube, Twitch) are not blocked, cookie notices are hidden on many sites but not all, and on Windows a page or frame itself is never blocked, only what it loads. Apps built with pake-cli don't block.
+Apps made from the runtime can block ads, trackers and cookie notices with public filter lists (EasyList, EasyPrivacy, AdGuard's Cookie Notices, EasyList China), which Nativy keeps up to date for every app. Ads played inside a video (YouTube, Twitch) are not blocked, cookie notices are hidden on many sites but not all, and on Windows a page or frame itself is never blocked, only what it loads.
 
 ### Known platform limits
 
@@ -48,12 +28,12 @@ These limits come from Pake and are shown in the app (About, app details, and ne
 - Linux: the tray icon has a menu but no click action, global shortcuts are unreliable on Wayland, and sign-in popups open in the same window.
 - Windows: no taskbar badge.
 - Windows/Linux: keyboard shortcuts live in the page, so they stop working after the app navigates to another site.
-- A proxy must be http or socks5. On macOS it only works when the app is built on macOS 14 or later.
+- A proxy must be http or socks5. On macOS it needs macOS 14 or later.
 - Apps are not signed by a publisher. On Windows, SmartScreen may warn the first time an app is opened. On macOS, Nativy signs each app with a certificate it makes on your Mac (in a keychain of its own, `Nativy Local App Signing`), so a rebuilt app keeps its camera, microphone and keychain permissions. Gatekeeper does not warn for apps built on your Mac, but does when you copy one to another Mac.
 
 ## Develop
 
-Requirements: Node.js 22.12+, Rust (stable), and Tauri's [platform prerequisites](https://v2.tauri.app/start/prerequisites/). Making *apps* with Nativy needs none of these; only legacy pake-cli builds do.
+Requirements: Node.js 22.12+, Rust (stable), and Tauri's [platform prerequisites](https://v2.tauri.app/start/prerequisites/). Making *apps* with Nativy needs none of these.
 
 ```sh
 npm install
@@ -83,16 +63,13 @@ src/
   lib/updates.tsx      update checks and install; views/UpdateDialog.tsx shows what's new
 src-tauri/src/
   runtimeapp.rs        making an app from the runtime: copy, settings, icons, shortcut, install
-  builder.rs           build orchestration, log streaming, notifications
+  builder.rs           the build queue, site icons, the log and notifications
   macapp.rs, macsign.rs, linuxapp.rs, winbrand.rs   per-platform install, signing and branding
   filterlists.rs       the shared, self-updating filter lists for content blocking
   extensions.rs, loginitem.rs, oldcopies.rs         extensions, open at sign-in, earlier pake-cli copies
-  pake.rs              legacy pake-cli builds: config, CLI resolution, process control, results
   validate.rs          authoritative validation
-  envcheck.rs          pre-flight environment check
   appdata.rs           "reset app data"
   store.rs             JSON library with atomic writes
-  e2e.rs               end-to-end build test (ignored by default)
   commands.rs          Tauri commands (each granted explicitly in capabilities/main.json)
 ```
 
@@ -105,12 +82,6 @@ Development and manual testing happen on **Windows**. GitHub Actions builds and 
 ```sh
 npm run runtime:build
 node scripts/e2e-runtime.mjs src-tauri/resources/runtime/nativy-runtime.exe
-```
-
-A separate test runs a real legacy pake-cli build. It needs the build tools and network access and takes a few minutes:
-
-```sh
-cd src-tauri && cargo test e2e -- --ignored --nocapture
 ```
 
 ## Releases and updates
@@ -138,6 +109,6 @@ Nativy is released under the MIT licence.
 
 **The runtime** (`runtime/`) is a modified version of [Pake](https://github.com/tw93/Pake)'s runtime by tw93 and contributors, and is licensed GPL-3.0 (`runtime/LICENSE`). Nativy ships it as a separate program, with its licence and notice beside it, and copies it into every app it makes, so **apps made from the runtime are GPL-3.0**. That changes nothing for apps you use yourself; it matters if you share an app. The runtime's source is in this repository, at the tag of each release; `runtime/NOTICE.md` lists the changes made to Pake.
 
-**Legacy pake-cli builds** use [pake-cli](https://github.com/tw93/Pake), licensed GPL-3.0 with the Pake output exception. Nativy does not bundle pake-cli: it downloads the pinned version from npm, or uses one you installed, and runs it as a separate program. Apps produced through pake-cli's standard build process may be licensed as their authors choose.
+Apps built with pake-cli by Nativy before 0.3.0 fall under pake-cli's output exception, so their authors chose their licence; once moved to the runtime they are GPL-3.0 like any other.
 
 Nativy is an independent project. It is not affiliated with or endorsed by the Pake project, and "Pake" is used here only to say where the runtime comes from.

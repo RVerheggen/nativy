@@ -2,6 +2,16 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Changed
+- pake-cli is gone: every app is made from Nativy's runtime. Apps still built with pake-cli keep working and offer **Move to the new runtime**, which keeps their sign-ins.
+- **WebAssembly threads (SharedArrayBuffer)** works without compiling: on Windows the app turns it on for every page. On macOS and Linux it has no effect, as before for websites.
+- **Debug build** is now **Developer tools** (Version and developer tools, under Advanced options): the browser's developer tools in the app, with F12 or Ctrl+Shift+I, or View > Toggle Developer Tools on macOS. Apps that had a debug build keep them.
+- The packaging options only pake-cli used are gone: format, installer language, Install into /Applications, universal binary, installer packages and toolchain. Apps install themselves, and on macOS they are always universal.
+- Settings no longer has the pake-cli section, its build tools check or the output folder. While the build cache pake-cli left is still there, Storage offers to remove it.
+- The editor no longer says apps hide X's promoted posts and YouTube's banner ad by themselves: they don't. Content blocking blocks ads and trackers.
+
 ## 0.2.0 (2026-12-10)
 
 Nativy now makes apps from its own runtime instead of compiling each one with pake-cli. An app is ready in about a second, and Node.js, Rust and the platform build tools are no longer needed.

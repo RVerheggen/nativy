@@ -292,7 +292,7 @@ Each phase ends in something that can be tried. Windows comes first because it i
 | 4 | **Content blocking** with Nativy's list cache, per-app groups and the allow list (**CI passes on all three platforms, 2026-12-09**). | Blocking works on a test page in CI on all three platforms. The lists update without recreating apps. |
 | 5 | **Nativy UI:** instant creation (the queue and build log become a short progress step), **Update apps**, migration, and the legacy pake-cli setting. | The 0.2.0 release. |
 | 6 | **Template features:** launch at login, site-style toggle, the macOS title-bar extras, Dock icon, then extensions with permission prompts. | One by one, in later 0.2.x releases. |
-| 7 | **Remove the pake-cli path.** | The 0.3.0 release. |
+| 7 | **Remove the pake-cli path** (**built, 2026-12-10**): WebAssembly through the runtime's switch, Debug build replaced by a Developer tools option, the packaging options removed; apps built with pake-cli before still offer to move. | The 0.3.0 release. |
 
 ## 11. Keeping up with Pake
 

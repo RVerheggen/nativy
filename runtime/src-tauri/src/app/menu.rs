@@ -285,6 +285,7 @@ pub fn set_app_menu(
     app: &AppHandle<Wry>,
     allow_multi_window: bool,
     enable_find: bool,
+    devtools: bool,
     extensions: &[crate::app::extensions::Installed],
 ) -> tauri::Result<()> {
     let product_name = app_product_name(app);
@@ -298,7 +299,7 @@ pub fn set_app_menu(
             &app_menu(app, &product_name, &labels)?,
             &file_menu(app, allow_multi_window, &labels)?,
             &edit_menu(app, enable_find, &labels)?,
-            &view_menu(app, &labels)?,
+            &view_menu(app, devtools, &labels)?,
             &navigation_menu(app, &labels)?,
         ],
     )?;
@@ -450,7 +451,7 @@ fn edit_menu(
     Ok(edit_menu)
 }
 
-fn view_menu(app: &AppHandle<Wry>, labels: &MenuLabels) -> tauri::Result<Submenu<Wry>> {
+fn view_menu(app: &AppHandle<Wry>, devtools: bool, labels: &MenuLabels) -> tauri::Result<Submenu<Wry>> {
     let view_menu = Submenu::new(app, labels.view, true)?;
     view_menu.append(&MenuItem::with_id(
         app,
@@ -491,7 +492,7 @@ fn view_menu(app: &AppHandle<Wry>, labels: &MenuLabels) -> tauri::Result<Submenu
         app,
         "toggle_devtools",
         labels.toggle_devtools,
-        cfg!(debug_assertions),
+        devtools,
         Some("CmdOrCtrl+Option+I"),
     )?)?;
     Ok(view_menu)
@@ -638,7 +639,7 @@ pub fn handle_menu_click(app_handle: &AppHandle, id: &str) {
             }
         }
         "toggle_devtools" => {
-            #[cfg(debug_assertions)] // Only allow in debug builds
+            // The item is disabled unless the app has developer tools.
             if let Some(window) = focused_webview_window(app_handle) {
                 if window.is_devtools_open() {
                     window.close_devtools();

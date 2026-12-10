@@ -32,6 +32,10 @@ pub struct WindowConfig {
     pub password_autosave: bool,
     pub title: Option<String>,
     pub enable_wasm: bool,
+    /// The browser's developer tools (F12, or View > Toggle Developer Tools
+    /// on macOS), set per app by Nativy. Replaces pake-cli's debug build.
+    #[serde(default)]
+    pub devtools: bool,
     #[serde(default)]
     pub new_window: bool,
     pub start_to_tray: bool,

@@ -17,6 +17,7 @@ First imported from V3.21.0, now based on V3.22.0 (see [UPSTREAM.md](UPSTREAM.md
 - The page's IPC grant covers the configured site without `www.` and its subdomains (and https for an http address), instead of the exact origin and its `www.` twin. Like upstream, it never crosses a public suffix.
 - Custom CSS applied at document start as an adopted stylesheet, which a site's Content-Security-Policy does not block; element hiding on Windows goes in the same way.
 - Content blocking reads newer filter lists from Nativy's shared cache (`content_blocking_lists`), falling back to the built-in copies, and leaves a per-app list of sites alone (`content_blocking_allow`).
+- Developer tools built in (Tauri's `devtools` feature) but off unless an app's `devtools` setting turns them on, instead of only in debug builds.
 
 ## Third-party lists and code
 

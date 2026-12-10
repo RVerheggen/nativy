@@ -41,6 +41,7 @@ tauri = { version = "2.12.7", features = [
   "tray-icon",
   "image-ico",
   "image-png",
+  "devtools",
 ] }
 tauri-plugin-window-state = "2.5.0"
 tauri-plugin-http = { version = "2.9.0", features = ["socks"] }

@@ -1110,7 +1110,9 @@ fn build_window(
         // Linux builds every window hidden and shows it once its title bar is in.
         .visible(visible && !cfg!(target_os = "linux"))
         .resizable(window_config.resizable)
-        .maximized(window_config.maximize && !is_main_popover);
+        .maximized(window_config.maximize && !is_main_popover)
+        // Off unless the app asks for them: the feature builds them in.
+        .devtools(window_config.devtools);
 
     #[cfg(target_os = "windows")]
     if !dynamic_windows_ua && !user_agent.is_empty() {

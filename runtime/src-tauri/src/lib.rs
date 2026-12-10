@@ -631,7 +631,7 @@ pub fn run_app() {
                     .filter(|_| app::extensions::supported())
                     .map(app::extensions::installed)
                     .unwrap_or_default();
-                app::menu::set_app_menu(app.app_handle(), multi_window, _enable_find, &extensions)?;
+                app::menu::set_app_menu(app.app_handle(), multi_window, _enable_find, pake_config.windows[0].devtools, &extensions)?;
 
                 // Event Handling for Custom Menu Item
                 app.on_menu_event(move |app_handle, event| {

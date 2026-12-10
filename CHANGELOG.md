@@ -2,15 +2,23 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.3.0 (2026-12-10)
+
+Nativy no longer uses pake-cli: every app is made from Nativy's own runtime, as most already were in 0.2.0. Apps you built with pake-cli keep working, and Nativy offers to move them.
 
 ### Changed
-- pake-cli is gone: every app is made from Nativy's runtime. Apps still built with pake-cli keep working and offer **Move to the new runtime**, which keeps their sign-ins.
-- **WebAssembly threads (SharedArrayBuffer)** works without compiling: on Windows the app turns it on for every page. On macOS and Linux it has no effect, as before for websites.
-- **Debug build** is now **Developer tools** (Version and developer tools, under Advanced options): the browser's developer tools in the app, with F12 or Ctrl+Shift+I, or View > Toggle Developer Tools on macOS. Apps that had a debug build keep them.
+- Apps still built with pake-cli show **Move to the new runtime** on the Applications page and on their own page. Moving keeps their sign-ins and settings; close the apps first.
+- **WebAssembly threads (SharedArrayBuffer)** no longer needs a compiled app: on Windows the app turns it on for every page. It still has no effect on websites on macOS and Linux.
+- **Debug build** is now **Developer tools** (under Version and developer tools, Advanced options): the browser's developer tools in the app, with F12 or Ctrl+Shift+I, or View > Toggle Developer Tools on macOS. Apps that had a debug build keep them.
 - The packaging options only pake-cli used are gone: format, installer language, Install into /Applications, universal binary, installer packages and toolchain. Apps install themselves, and on macOS they are always universal.
-- Settings no longer has the pake-cli section, its build tools check or the output folder. While the build cache pake-cli left is still there, Storage offers to remove it.
+- Settings no longer has the pake-cli section, its build tools check or the output folder. While the build cache pake-cli left is still there, Settings > Storage offers to remove it.
+- An app being made can no longer be cancelled, since it takes about a second; an app waiting its turn can still be taken out of the queue.
+
+### Fixed
 - The editor no longer says apps hide X's promoted posts and YouTube's banner ad by themselves: they don't. Content blocking blocks ads and trackers.
+
+### Not yet tried on a Mac
+Besides the items listed for 0.2.0, the Developer tools menu item has not been tried on a real Mac.
 
 ## 0.2.0 (2026-12-10)
 

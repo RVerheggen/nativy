@@ -5,10 +5,13 @@ Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the d
 ## Release 0.2.0: published 2026-12-10 (tag v0.2.0 at 9db17b0)
 Version 0.2.0 in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`; `CHANGELOG.md` has the `## 0.2.0 (2026-12-10)` section (release notes checked with `release-notes.sh --check`), including what was not tried on a Mac; the README describes the runtime and its licence. main was fast-forwarded to it, CI passed on all three platforms (macOS after a re-run: GitHub had no runner), the Release workflow built the draft and the owner had it published. `latest.json` serves 0.2.0.
 
-## Phase 7: removing pake-cli (started 2026-12-10, for 0.3.0)
+## Release 0.3.0: published 2026-12-11 (tag v0.3.0 at b9ec0db)
+main was fast-forwarded to it, CI passed on all three platforms, the Release workflow built the draft and the owner had it published. `latest.json` serves 0.3.0. Every phase of REWRITE_PLAN.md is done; what is left is the manual Mac check (no Mac available) and the plan's later items (Export, §5).
+
+## Phase 7: removing pake-cli (done, released in 0.3.0)
 Owner's answers: **WebAssembly** stays, through the runtime (its `enable_wasm` switch starts WebView2 with SharedArrayBuffer on, so no headers are needed; Windows only, as before). **Debug build** becomes a per-app **Developer tools** option in the runtime. The other **Packaging** options (Format, Installer language, Install into /Applications, Universal binary, Make installer packages, Toolchain) go; Version stays. A shareable installer is the later Export feature (REWRITE_PLAN.md §5).
 **Built 2026-12-10** (pushed to `rewrite-plan` after the 0.2.0 release): `pake.rs`, `envcheck.rs` and `e2e.rs` are gone, and so are the pake-cli settings, the build tools check, cancelling a running build (making takes a second; a queued app can still be taken out) and the packaging options. Old libraries load: unknown settings are ignored, and `debug` reads as `devtools`. Apps built with pake-cli still offer Move to the new runtime, and Settings > Storage offers to remove the cargo cache pake-cli left while it is there. The editor no longer claims Pake's site styles hide ads (they don't since phase 6's finding). The e2e now checks SharedArrayBuffer on Windows (`NATIVY_E2E_WASM`); it passed here, 18 of 18. Developer tools are not checked automatically (a page cannot see them).
-Left: CI on the branch, then the 0.3.0 release with the owner.
+CI passed on the branch and on main; released in 0.3.0.
 Local only: `filterlists::tests::lists_download_once_then_only_when_changed` fails about one run in three on this PC (connection reset, os error 10054, like the three `invoke.rs` tests); it passes in CI.
 
 ## Done

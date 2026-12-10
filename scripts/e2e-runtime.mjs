@@ -87,7 +87,10 @@ window.addEventListener("load", async () => {
       // WebKitGTK can report no size at load, before the window is laid out.
       for (let i = 0; i < 40 && !(innerWidth > 0 && innerHeight > 0); i++) await sleep(250);
       const blocking = { ad: window.__nativyAd === true, control: window.__nativyControl === true, hidden: getComputedStyle(document.querySelector(".nativy-e2e-ad")).display === "none" };
-      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], screen: [screen.availWidth, screen.availHeight], imported, ipc, blocking, whileLoading });
+      // The test extension's content script marks the page (Windows only).
+      let extension = false;
+      for (let i = 0; i < 24 && !(extension = document.documentElement.dataset.nativyExtension === "1"); i++) await sleep(250);
+      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], screen: [screen.availWidth, screen.availHeight], imported, ipc, blocking, whileLoading, extension });
       // The setting is 100. A remembered zoom from an older setting (90)
       // gives way once; a zoom chosen since then is kept.
       localStorage.setItem("nativyZoomSetting", "90");
@@ -183,8 +186,17 @@ async function webApp() {
   for (const group of ["ads", "trackers", "cookies", "china", "unbreak"]) writeFileSync(join(filters, `${group}.txt.gz`), "");
   writeFileSync(join(filters, "ads.txt.gz"), gzipSync(["! Title: Nativy e2e", "/nativy-e2e-ad.js", "##.nativy-e2e-ad", ""].join("\n")));
   writeFileSync(join(filters, "state.json"), JSON.stringify({ checked: Math.floor(Date.now() / 1000), lists: {} }));
-  const app = makeApp({ NATIVY_E2E_URL: address, NATIVY_E2E_FILTERS: filters });
-  app.extra = [filters];
+  // An unpacked extension whose content script marks every page. WebView2
+  // runs extensions; macOS needs 15.4 or later and Linux has none.
+  const extension = mkdtempSync(join(tmpdir(), "nativy-e2e-extension-"));
+  writeFileSync(join(extension, "manifest.json"), JSON.stringify({
+    manifest_version: 3, name: "Nativy e2e marker", version: "1.0",
+    content_scripts: [{ matches: ["*://*/*"], js: ["mark.js"], run_at: "document_start" }],
+  }));
+  writeFileSync(join(extension, "mark.js"), 'document.documentElement.dataset.nativyExtension = "1";');
+  const withExtension = os === "windows";
+  const app = makeApp({ NATIVY_E2E_URL: address, NATIVY_E2E_FILTERS: filters, ...(withExtension ? { NATIVY_E2E_EXTENSION: extension } : {}) });
+  app.extra = [filters, extension];
 
   // State an older version of the app's settings left: another address, a
   // last page there, and a 500 x 400 window.
@@ -228,6 +240,7 @@ async function webApp() {
   const b = first.blocking;
   check("blocking uses Nativy's cached lists: the ad script is blocked, the other loads", !b.ad && b.control, JSON.stringify(b));
   check("blocking hides elements, under a strict Content-Security-Policy", b.hidden, JSON.stringify(b));
+  if (withExtension) check("an added extension runs on the page", first.extension === true, String(first.extension));
   const w8 = first.whileLoading;
   check("the window shows while the page is still loading", w8?.visibility === "visible" && w8?.readyState === "loading", JSON.stringify(w8));
   const reset = await waitForReport(app, (r) => r.step === 1, "the reload after a changed Zoom setting");

@@ -1404,6 +1404,10 @@ mod tests {
         a.name = "Nativy E2E".into();
         a.identifier = format!("app.nativy.e2e.p{}", std::process::id());
         a.url = std::env::var("NATIVY_E2E_URL").unwrap_or_default();
+        // An unpacked extension to carry (NATIVY_E2E_EXTENSION).
+        if let Ok(extension) = std::env::var("NATIVY_E2E_EXTENSION") {
+            a.options.extensions = vec![extension];
+        }
         a.options.width = 900;
         a.options.height = 640;
         if let Ok(local) = std::env::var("NATIVY_E2E_LOCAL") {

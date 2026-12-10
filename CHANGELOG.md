@@ -2,33 +2,45 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.2.0 (2026-12-10)
+
+Nativy now makes apps from its own runtime instead of compiling each one with pake-cli. An app is ready in about a second, and Node.js, Rust and the platform build tools are no longer needed.
+
+### Apps are made in a second
+- On Windows, each app is installed for you alone under `%LOCALAPPDATA%\Programs\Nativy Apps`, with its own name, icon and version, a Start menu shortcut and an entry in Settings > Apps. On macOS it goes in `~/Applications`, signed with Nativy's own certificate; on Linux in `~/.local/share/nativy/apps`, with a menu entry.
+- Apps that open a local HTML file or folder are made this way too, with a copy of the pages in the app's folder; update the app to pick up changed pages.
+- Building shows a short list of what was done (the icon, the Start menu shortcut or install, signing, sign-ins, the app file), each marked done or with a warning. The full log is one click away under **Show full log**.
+- Apps open their window at once, in the colour their page had last time, and the page draws into it as it loads. Before, the window stayed hidden until the page had finished loading.
+- An app that cannot start says why in a dialog.
+- WebAssembly apps and debug builds are still built with pake-cli, and so is every app when **Build with pake-cli (legacy)** is on in Settings.
+
+### Moving your existing apps
+- Apps built with an earlier Nativy can be moved to the runtime: the Applications page and each app's page offer **Move to the new runtime**, which remakes the app in a moment. Its sign-ins and settings come along. Close the apps first.
+- Once moved, an app's page shows the copy the earlier build installed, with a **Remove…** button that asks first. On Windows Nativy runs that copy's uninstaller (an MSI asks for administrator permission); on macOS it moves it to the Trash; on Linux it shows the command to run. Only copies that carry the app's identifier are listed.
+- When a later Nativy brings a changed runtime, the Applications page offers **Update apps**, which remakes the apps in a moment and keeps their sign-ins and settings.
+
+### New options
+These need an app made from the runtime; apps built with pake-cli don't have them.
+- **Content blocking:** block ads, trackers, cookie notices and ads on Chinese sites, with a list of sites to leave alone. Nativy keeps the filter lists up to date for every app, checking once a day, so apps don't need remaking. Ads played inside a video (YouTube, Twitch) are not blocked, and cookie notices are hidden on many sites, not all.
+- **Extensions** (Windows, and macOS 15.4 or later): **Add extension…** takes an unpacked extension's folder and first shows which sites it can read and change and what else it may do. The app then grants all of it.
+- **Open at sign-in:** the app opens when you sign in to your computer, hidden in the tray if it starts there. Removing the app, or turning the option off and remaking it, takes it off again.
+- **Run custom JavaScript early:** custom JavaScript runs before the page's own scripts.
+- On macOS: **Title bar in the page's colour**, **Back and Forward buttons** in the title bar, and **No Dock icon** (the app lives in its menu bar icon).
 
 ### Changed
-- On Windows, Nativy makes web apps from its own runtime instead of compiling each one: an app is ready in about a second, and Node.js, Rust and the Visual Studio build tools are no longer needed. Each app is installed for you alone under `%LOCALAPPDATA%\Programs\Nativy Apps`, with its own name, icon and version, a Start menu shortcut and an entry in Settings > Apps. Apps that open a local HTML file or folder are made this way too, with a copy of the pages in the app's folder; update the app to pick up changed pages. WebAssembly apps and debug builds are still built with pake-cli, and so is every app when **Build with pake-cli (legacy)** is on in Settings.
-- Apps made from the runtime are GPL-3.0, like the runtime, which is a modified version of Pake. That changes nothing for apps you use yourself; it matters only if you share an app and want to keep its code closed.
+- Custom CSS applies before the page is drawn, even on sites with a strict security policy. `@import` rules load where the site allows them.
+- A changed address, Width and Height, Zoom or Frameless window setting wins over what the app remembered from before. Width and Height are the same size at any display scaling.
 - Ctrl+W, zoom, downloads and notifications work on every page of the app's site, `www.` and sign-in subdomains included, not only on its exact address.
-- In apps made from the runtime on Windows:
-  - Custom CSS applies before the page is drawn, even on sites with a strict security policy. `@import` rules load where the site allows them.
-  - A changed address, Width and Height, Zoom or Frameless window setting now wins over what the app remembered from before.
-  - Width and Height are the same size at any display scaling.
-  - A problem with the activation shortcut is shown on the app's page in Nativy.
-  - New option **Run custom JavaScript early**: custom JavaScript runs before the page's own scripts.
-- On macOS and Linux too, Nativy makes apps from its runtime instead of compiling them. On macOS each app goes in `~/Applications`, signed with Nativy's own certificate; on Linux in `~/.local/share/nativy/apps`, with a menu entry. An app that cannot start now says why in a dialog on every platform.
-- New **Content blocking** options for apps made from the runtime: block ads, trackers, cookie notices and ads on Chinese sites, with a list of sites to leave alone. Nativy keeps the filter lists up to date for every app, checking once a day, so apps don't need remaking. Ads played inside a video (YouTube, Twitch) are not blocked, and cookie notices are hidden on many sites, not all.
-- Apps made from the runtime get their own icon from SVG, WebP, JPEG and ICNS files too, not only PNG and ICO. SVG text is left out, and an ICNS file needs PNG images inside (any made in the last decade has them).
-- Browser extensions for apps made from the runtime, on Windows and macOS 15.4 or later: **Add extension…** in the editor takes an unpacked extension's folder and first shows which sites it can read and change and what else it may do.
-- New macOS options for apps made from the runtime: **Title bar in the page's colour**, **Back and Forward buttons** in the title bar, and **No Dock icon** (the app lives in its menu bar icon).
-- New option **Open at sign-in** (Behaviour): an app made from the runtime opens when you sign in to your computer, hidden in the tray if it starts there. Removing the app, or turning the option off and remaking it, removes it from sign-in again.
-- Apps still built with pake-cli can be moved to Nativy's runtime: the Applications page and each app's page offer **Move to the new runtime**, which remakes the app in a moment. Its sign-ins and settings come along, and its page then offers to remove the old copy.
-- Settings groups everything only pake-cli builds use (output folder, pake-cli source, mirrors, the build tools check and the build cache) under "pake-cli (legacy)". While Build with pake-cli is off it is folded away, and the build tools are only checked once it is opened.
-- Building an app made from the runtime shows a short list of what was done (its icon, Start menu shortcut or install, signing, sign-ins and the app file, each marked done or with a warning) instead of the build log, which stays one click away under "Show full log".
-- Apps made from the runtime open their window at once, in the colour their page had last time, and the page draws into it as it loads. Before, the window stayed hidden until the page had finished loading, which on a slow site took seconds.
-- When a new version of Nativy brings a changed runtime, the Applications page offers **Update apps**, which remakes the apps made from the earlier one in a moment, keeping their logins and settings.
-- An app that Nativy has moved to its runtime shows on its page when the copy installed from an earlier pake-cli build is still there, with a **Remove…** button that asks first. On Windows Nativy runs that copy's uninstaller (an MSI asks for administrator permission); on macOS it moves the app to the Trash; on Linux it shows the command to run. Only copies that carry the app's identifier are listed, so another program with the same name never is.
+- App icons can be SVG, WebP, JPEG and ICNS files too, not only PNG and ICO. SVG text is left out, and an ICNS file needs PNG images inside (any made in the last decade has them).
+- A problem with an app's activation shortcut is shown on its page in Nativy.
+- Settings puts everything only pake-cli builds use (output folder, pake-cli source, mirrors, the build tools check, the build cache) under **pake-cli (legacy)**, folded away while pake-cli is off.
+- Apps made from the runtime are GPL-3.0, like the runtime, which is a modified version of Pake. That changes nothing for apps you use yourself; it matters only if you share an app and want to keep its code closed.
 
 ### Fixed
-- In apps made from the runtime on Windows, a site that switches to dark mode with a class on the page now goes back to light when Windows does. Sign-in popups stay on screen, and a download falls back to a direct connection when the proxy can't be used. These come from Pake V3.22.0.
+- A site that switches to dark mode with a class on the page goes back to light when the system does. Sign-in popups stay on screen, and a download falls back to a direct connection when the proxy can't be used. These come from Pake V3.22.0.
+
+### Not yet tried on a Mac
+The macOS side passes automated tests, but nobody has tried it on a real Mac yet: the app icon and signing as you see them, camera and microphone permission kept across an update, Launchpad, the window height on a normal display, the three macOS options and Open at sign-in. Please report anything that looks wrong.
 
 ### Development
 - `runtime/` holds the runtime (GPL-3.0, based on Pake V3.22.0; see `runtime/UPSTREAM.md` and `runtime/NOTICE.md`). `npm run runtime:build` builds it into `src-tauri/resources/runtime/`, and `npm run app:build` does that first.

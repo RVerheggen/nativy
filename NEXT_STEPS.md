@@ -2,6 +2,9 @@
 
 Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the decisions taken without asking, to confirm with the owner. CI runs on main and PRs only, so start it by hand: `gh workflow run ci.yml --ref rewrite-plan`.
 
+## Release 0.2.0: prepared 2026-12-10, not published
+Version 0.2.0 in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`; `CHANGELOG.md` has the `## 0.2.0 (2026-12-10)` section (release notes checked with `release-notes.sh --check`), including what was not tried on a Mac; the README describes the runtime and its licence. Left for the owner, in order: merge `rewrite-plan` into `main` and push (no release workflow running), run **Actions → Release** on main, check the draft (Windows, universal macOS, Linux, `latest.json`), publish it. Then phase 7 (removing pake-cli) starts for 0.3.0.
+
 ## Done
 - **Phases 0 and 1** (pushed): Windows apps are made from the runtime in about a second.
 - **Phase 2** (pushed): custom CSS at document start, saved state yielding to changed settings, logical window size, shortcut problems on the app's page, Pake V3.22.0 merged, local-file apps (pages copied into `nativy/site`).

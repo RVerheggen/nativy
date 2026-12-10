@@ -1,6 +1,7 @@
 // In-browser stand-in for the Rust backend, so the UI runs in plain Vite
 // (`npm run dev`). State lives in localStorage; builds are simulated.
-// Add `?empty` to the URL to start with an empty library, `?reset` to clear.
+// Add `?empty` to the URL to start with an empty library, `?reset` to clear,
+// `?showcase` for the tidy library the README screenshots show.
 
 import type { Backend, Unlisten } from "./backend";
 import type {
@@ -19,6 +20,7 @@ import type {
 } from "./types";
 import { DEFAULT_OPTIONS } from "./types";
 import { checkInput, normalizeWebUrl } from "./validation";
+import { version as NATIVY_VERSION } from "../../package.json";
 
 const RUNTIME_VERSION = "0.1.0+bf5f7bf7";
 
@@ -115,6 +117,45 @@ function demoApps(os: OS): AppEntry[] {
   ];
 }
 
+/** The README screenshots' library (`?showcase`, `npm run screenshots`):
+ *  every app made from the current runtime, each with a simple drawn icon. */
+function showcaseApps(os: OS): AppEntry[] {
+  const now = Date.now();
+  const icon = (fill: string, body: string) =>
+    `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="15" fill="${fill}"/><g fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`)}`;
+  const apps: [string, string, string, string][] = [
+    ["Mail", "https://mail.example.org/", "#2563eb", `<rect x="16" y="20" width="32" height="24" rx="3"/><path d="M17 22l15 11 15-11"/>`],
+    ["Calendar", "https://calendar.example.com/", "#e5484d", `<rect x="16" y="18" width="32" height="28" rx="3"/><path d="M16 27h32M25 14v8M39 14v8"/>`],
+    ["Tasks", "https://tasks.example.com/", "#16a34a", `<path d="M20 33l8 8 16-17"/>`],
+    ["Notes", "https://notes.example.com/", "#f59e0b", `<path d="M21 22h22M21 32h22M21 42h13"/>`],
+    ["Music", "https://music.example.net/", "#f97316", `<path d="M28 42V21l16-4v21"/><circle cx="24" cy="42" r="4"/><circle cx="40" cy="38" r="4"/>`],
+    ["Whiteboard", "https://board.example.net/", "#0d9488", `<path d="M17 40c5-9 9-13 13-7s8 3 17-9"/>`],
+  ];
+  return apps.map(([name, url, fill, body], i) => {
+    const identifier = `app.nativy.a${(0xabc100 + i).toString(16)}`;
+    const exe = os === "windows" ? `C:\\Users\\you\\AppData\\Local\\Programs\\${identifier}\\${name}.exe` : os === "macos" ? `/Users/you/Applications/${name}.app` : `/home/you/.local/share/nativy/apps/${identifier}/${name}`;
+    const made = now - (i + 1) * 5_400_000;
+    return {
+      id: `show${i}000000000000`.slice(0, 16),
+      identifier,
+      name,
+      source: "web",
+      url,
+      icon: icon(fill, body),
+      iconOrigin: "file",
+      options: { ...DEFAULT_OPTIONS, blockAds: i < 2 },
+      customCss: "",
+      customJs: "",
+      status: "ready",
+      lastBuild: { startedAt: made, finishedAt: made + 412, ok: true, cancelled: false, exitCode: 0, warnings: [], error: null, command: "Made from Nativy's runtime", runtime: true, runtimeVersion: RUNTIME_VERSION },
+      artifacts: [{ path: exe, sizeBytes: 11_307_008, format: "binary" }],
+      outputDir: exe.replace(/[\\/][^\\/]*$/, ""),
+      createdAt: now - (i + 2) * 86_400_000,
+      updatedAt: made,
+    };
+  });
+}
+
 interface MockState {
   apps: AppEntry[];
   settings: Settings;
@@ -125,7 +166,7 @@ export function createMockBackend(): Backend {
   const os = detectOs();
   const params = new URLSearchParams(location.search);
   const removedCopies = new Set<string>();
-  if (params.has("reset") || params.has("empty")) localStorage.removeItem(KEY);
+  if (params.has("reset") || params.has("empty") || params.has("showcase")) localStorage.removeItem(KEY);
   let state: MockState = (() => {
     try {
       const raw = localStorage.getItem(KEY);
@@ -136,7 +177,7 @@ export function createMockBackend(): Backend {
     } catch {
       /* fall through */
     }
-    return { apps: params.has("empty") ? [] : demoApps(os), settings: DEFAULT_SETTINGS, logs: {} };
+    return { apps: params.has("empty") ? [] : params.has("showcase") ? showcaseApps(os) : demoApps(os), settings: DEFAULT_SETTINGS, logs: {} };
   })();
   const save = () => localStorage.setItem(KEY, JSON.stringify(state));
   save();
@@ -267,7 +308,7 @@ export function createMockBackend(): Backend {
         platform: { os, arch: "x86_64" },
         cacheDir: os === "windows" ? "C:\\Users\\you\\AppData\\Local\\app.nativy.desktop\\cargo-target" : "~/.cache/app.nativy.desktop/cargo-target",
         dataDir: os === "windows" ? "C:\\Users\\you\\AppData\\Roaming\\app.nativy.desktop" : "~/.local/share/app.nativy.desktop",
-        version: "0.1.0 (browser preview)",
+        version: params.has("showcase") ? NATIVY_VERSION : `${NATIVY_VERSION} (browser preview)`,
         runtimeVersion: RUNTIME_VERSION,
         building: building ? { appId: building.appId, startedAt: building.startedAt } : null,
         queue,
@@ -372,7 +413,7 @@ export function createMockBackend(): Backend {
     async oldCopies(id) {
       // The sample app made from an older runtime still has its pake-cli copy.
       const app = state.apps.find((a) => a.id === id);
-      if (!app?.lastBuild?.runtime || removedCopies.has(id)) return [];
+      if (!app?.lastBuild?.runtime || removedCopies.has(id) || params.has("showcase")) return [];
       const kind = os === "windows" ? "msi" : os === "macos" ? "macApp" : "deb";
       const location = os === "windows" ? `C:\\Program Files\\${app.name}` : os === "macos" ? `/Applications/${app.name}.app` : `/usr/bin/pake-${app.name.toLowerCase()}`;
       const command = os === "linux" ? `sudo apt remove ${app.name.toLowerCase()}` : null;

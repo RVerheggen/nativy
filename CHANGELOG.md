@@ -7,6 +7,9 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 ### Fixed
 - An app whose site icon has a wide transparent border, such as YouTube's, no longer looks small in the taskbar, Start menu and Dock: the border is cut down to a small margin. Build the app again to get the new icon.
 
+### Development
+- Screenshots of the app in the README and on the release page. `npm run screenshots` takes them again from the browser preview's new `?showcase` library.
+
 ## 0.3.0 (2026-12-10)
 
 Nativy no longer uses pake-cli: every app is made from Nativy's own runtime, as most already were in 0.2.0. Apps you built with pake-cli keep working, and Nativy offers to move them.

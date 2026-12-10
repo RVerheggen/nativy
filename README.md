@@ -4,6 +4,14 @@
 
 It is built with Tauri 2, Rust, Vite, React and TypeScript. Nativy makes each app from its own runtime, a modified version of [Pake](https://github.com/tw93/Pake)'s, in about a second and without build tools. Until 0.3.0 it could also compile apps with pake-cli; apps built that way offer to move to the runtime.
 
+![Nativy's Applications page: six apps, each with its icon, address and status](docs/screenshots/applications.png)
+
+<p>
+  <img src="docs/screenshots/app-page.png" width="32%" alt="An app's own page: launch, rebuild, its installed program and its details">
+  <img src="docs/screenshots/editor.png" width="32%" alt="Editing an app: address, name, icon, and options in groups">
+  <img src="docs/screenshots/applications-dark.png" width="32%" alt="The Applications page as a list, in the dark theme">
+</p>
+
 ## What it does
 
 - Create an app from a URL, a local HTML file or a folder with `index.html`. Give it a name and an icon, or let it use the site's own icon (fetched from the site, never from logo services) or its monogram.
@@ -37,7 +45,8 @@ Requirements: Node.js 22.12+, Rust (stable), and Tauri's [platform prerequisites
 
 ```sh
 npm install
-npm run dev          # UI only, in the browser, with a mock backend (?empty, ?reset, ?update)
+npm run dev          # UI only, in the browser, with a mock backend (?empty, ?reset, ?update, ?showcase)
+npm run screenshots  # with `npm run dev` running: the README screenshots, into docs/screenshots/
 npm run app:dev      # the real desktop app
 npm run typecheck
 npm run build        # frontend
@@ -47,7 +56,7 @@ cd src-tauri && cargo test --no-default-features
 cd runtime/src-tauri && cargo test
 ```
 
-In plain Vite (`npm run dev`) the UI talks to an in-browser mock backend, so it can be designed and tested without Rust. Builds are simulated there; a URL containing `fail` simulates a failed build.
+In plain Vite (`npm run dev`) the UI talks to an in-browser mock backend, so it can be designed and tested without Rust. Builds are simulated there; a URL containing `fail` simulates a failed build. `?showcase` loads the tidy library the screenshots show; `npm run screenshots` photographs it in a headless Edge or Chrome (no window opens) at the app's default size, in light and dark.
 
 ### Layout
 

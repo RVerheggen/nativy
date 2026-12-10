@@ -28,6 +28,8 @@ ${section}
 
 ---
 
+![Nativy's Applications page](https://raw.githubusercontent.com/RVerheggen/nativy/main/docs/screenshots/applications.png)
+
 **New install**
 - **Windows:** download the \`_x64-setup.exe\` file below and run it. SmartScreen may warn the first time, because the app is not code-signed: choose *More info → Run anyway*.
 - **macOS:** download the \`.dmg\` (universal) and drag Nativy to Applications. The app is not notarized: the first time, right-click it and choose *Open*.

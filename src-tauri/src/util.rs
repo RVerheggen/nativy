@@ -91,68 +91,6 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     cmd
 }
 
-/// Run a program and return its trimmed stdout (or stderr if stdout is empty)
-/// when it exits successfully.
-pub fn run_capture(program: &Path, args: &[&str]) -> Option<String> {
-    let output = command(program).args(args).output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if out.is_empty() {
-        Some(String::from_utf8_lossy(&output.stderr).trim().to_string())
-    } else {
-        Some(out)
-    }
-}
-
-/// Kill a process and every process it started.
-/// Windows: `taskkill /T /F`. Elsewhere the build runs in its own process
-/// group (see `pake::spawn`), so the whole group is signalled.
-pub fn kill_tree(pid: u32) {
-    #[cfg(windows)]
-    {
-        let _ = command("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).status();
-    }
-    #[cfg(unix)]
-    {
-        let group = format!("-{pid}");
-        let _ = Command::new("kill").args(["-TERM", "--", &group]).status();
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-        let _ = Command::new("kill").args(["-KILL", "--", &group]).status();
-    }
-}
-
-/// Whether a process with this pid is still running.
-pub fn pid_alive(pid: u32) -> bool {
-    #[cfg(windows)]
-    {
-        command("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
-            .unwrap_or(false)
-    }
-    #[cfg(unix)]
-    {
-        Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-}
-
-/// File-system friendly slug of an app name, for folder names.
-pub fn slug(name: &str) -> String {
-    let s: String = name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
-        .collect();
-    let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
-    if s.is_empty() { "app".into() } else { s.chars().take(40).collect() }
-}
-
 /// Recursive size of a file or folder in bytes.
 pub fn path_size(path: &Path) -> u64 {
     match std::fs::symlink_metadata(path) {

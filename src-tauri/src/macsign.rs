@@ -10,12 +10,11 @@
 //!
 //! The certificate and its key live in a keychain of Nativy's own, with a
 //! random password kept next to it, so codesign never asks for the user's
-//! login password. The keychain has to be in the user's keychain search list
-//! for the Tauri bundler to find the identity, which pake-cli passes through
-//! from `APPLE_SIGNING_IDENTITY`.
+//! login password. `macapp::sign` signs each app with it.
 //!
 //! The code compiles on every platform (it only runs programs) so that the
 //! Windows and Linux checks cover it too; only macOS calls it.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

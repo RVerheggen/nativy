@@ -4,11 +4,6 @@
 
 import type { AppEntry, AppInput, FieldIssue, OS } from "./types";
 
-export const INSTALLER_LANGUAGES = [
-  "en-US", "zh-CN", "zh-TW", "ja-JP", "ko-KR", "de-DE", "fr-FR", "es-ES", "it-IT", "nl-NL",
-  "pt-BR", "pt-PT", "ru-RU", "pl-PL", "sv-SE", "da-DK", "nb-NO", "fi-FI", "cs-CZ", "tr-TR",
-] as const;
-
 const CJK = "\\u4e00-\\u9fff";
 const NAME_RE = new RegExp(`^[a-zA-Z0-9${CJK}][a-zA-Z0-9${CJK} .-]*$`);
 const WINDOWS_RESERVED = new Set([
@@ -131,25 +126,6 @@ export function checkJsRegex(v: string): string | null {
   }
 }
 
-function checkTargets(targets: string, os: OS, toolchain: string): string | null {
-  const list = targets.split(",").map((t) => t.trim()).filter(Boolean);
-  if (!list.length) return null;
-  if (os === "windows") {
-    if (list.length !== 1 || !["x64", "arm64"].includes(list[0]!)) return "Choose x64 or arm64.";
-    if (list[0] === "arm64" && toolchain === "gnu") return "The GNU toolchain only builds x64.";
-    return null;
-  }
-  if (os === "macos") {
-    if (list.length !== 1 || !["intel", "apple", "universal", "app", "dmg"].includes(list[0]!))
-      return "Choose one of intel, apple, universal, app or dmg.";
-    return null;
-  }
-  if (list.some((t) => !["deb", "appimage", "rpm", "zst"].includes(t.replace(/-arm64$/, ""))))
-    return "Linux formats are deb, appimage, rpm and zst.";
-  if (list.some((t) => t.endsWith("-arm64")) && list.length > 1) return "Build arm64 packages one format at a time.";
-  return null;
-}
-
 /** Same rules as `validate::check_input`, minus file-system checks. */
 export function checkInput(input: AppInput, os: OS, others: AppEntry[], selfId: string | null): FieldIssue[] {
   const issues: FieldIssue[] = [];
@@ -165,8 +141,6 @@ export function checkInput(input: AppInput, os: OS, others: AppEntry[], selfId: 
     const clash = others.find((a) => a.id !== selfId && profileKeys(a.name).some((k) => keys.includes(k)));
     if (clash)
       error("name", `"${clash.name}" already uses this name. Apps with the same name would share logins and cookies.`);
-    if (os === "linux" && linuxPackageName(input.name) !== input.name)
-      warn("name", `On Linux pake-cli names the app "${linuxPackageName(input.name)}".`);
   }
 
   if (input.source === "web") {
@@ -229,10 +203,5 @@ export function checkInput(input: AppInput, os: OS, others: AppEntry[], selfId: 
     );
   if ((o.camera || o.microphone) && os === "macos")
     warn("camera", "WebKit grants camera/microphone to every site the app opens once this is on.");
-  const t = checkTargets(o.targets, os, o.windowsToolchain);
-  if (t) error("targets", t);
-  if (!(INSTALLER_LANGUAGES as readonly string[]).includes(o.installerLanguage))
-    error("installerLanguage", "Choose a language from the list.");
-  if (o.install && os === "macos") warn("install", "An existing copy in /Applications is replaced without asking.");
   return issues;
 }

@@ -3,7 +3,6 @@
 // §7 and the security warnings of §8 attached where they apply.
 
 import type { AppOptions, OS } from "./types";
-import { INSTALLER_LANGUAGES } from "./validation";
 
 export type GroupId = "window" | "behaviour" | "navigation" | "content" | "extensions" | "downloads" | "privacy" | "blocking" | "network" | "packaging";
 
@@ -20,16 +19,16 @@ export const GROUPS: OptionGroup[] = [
   { id: "content", title: "Custom CSS and JavaScript", description: "Restyle the site or add behaviour." },
   {
     id: "extensions", title: "Extensions",
-    description: "Browser extensions from unpacked folders. Apps built with pake-cli have none, and Linux apps can't run them.",
+    description: "Browser extensions from unpacked folders. Linux apps can't run them.",
   },
   { id: "downloads", title: "Downloads", description: "Where downloaded files go." },
   { id: "privacy", title: "Sessions and privacy", description: "Storage, passwords and device access." },
   {
     id: "blocking", title: "Content blocking",
-    description: "Ads, trackers and cookie notices, with public filter lists Nativy keeps up to date. Apps built with pake-cli don't block.",
+    description: "Ads, trackers and cookie notices, with public filter lists Nativy keeps up to date.",
   },
   { id: "network", title: "Network", description: "Proxy, user agent and certificates." },
-  { id: "packaging", title: "Packaging", description: "Installer formats and build options." },
+  { id: "packaging", title: "Version and developer tools", description: "The version the app shows, and the browser's developer tools." },
 ];
 
 interface Base {
@@ -69,46 +68,9 @@ export function platformBadge(platforms: OS[] | undefined): string | null {
   return `${platforms.map((p) => PLATFORM_LABEL[p]).join(" and ")} only`;
 }
 
-const targetChoices = (os: OS) => {
-  if (os === "windows")
-    return [
-      { value: "", label: "Default (MSI, this machine's architecture)" },
-      { value: "x64", label: "MSI, x64" },
-      { value: "arm64", label: "MSI, arm64" },
-    ];
-  if (os === "macos")
-    return [
-      { value: "", label: "Default (DMG for this Mac)" },
-      { value: "dmg", label: "DMG" },
-      { value: "app", label: ".app only" },
-      { value: "apple", label: "DMG, Apple silicon" },
-      { value: "intel", label: "DMG, Intel" },
-      { value: "universal", label: "DMG, universal" },
-    ];
-  return [
-    { value: "", label: "Default for this distribution" },
-    { value: "deb", label: "deb" },
-    { value: "appimage", label: "AppImage" },
-    { value: "rpm", label: "rpm" },
-    { value: "zst", label: "Arch (.pkg.tar.zst)" },
-    { value: "deb,appimage", label: "deb and AppImage" },
-    { value: "deb,rpm", label: "deb and rpm" },
-    { value: "deb-arm64", label: "deb, arm64" },
-    { value: "appimage-arm64", label: "AppImage, arm64" },
-    { value: "rpm-arm64", label: "rpm, arm64" },
-  ];
-};
-
-const LANGUAGE_NAMES: Record<string, string> = {
-  "en-US": "English (US)", "zh-CN": "Chinese (Simplified)", "zh-TW": "Chinese (Traditional)", "ja-JP": "Japanese",
-  "ko-KR": "Korean", "de-DE": "German", "fr-FR": "French", "es-ES": "Spanish", "it-IT": "Italian", "nl-NL": "Dutch",
-  "pt-BR": "Portuguese (Brazil)", "pt-PT": "Portuguese (Portugal)", "ru-RU": "Russian", "pl-PL": "Polish",
-  "sv-SE": "Swedish", "da-DK": "Danish", "nb-NO": "Norwegian", "fi-FI": "Finnish", "cs-CZ": "Czech", "tr-TR": "Turkish",
-};
-
 export const OPTIONS: OptionDef[] = [
   // Window
-  { key: "width", label: "Width", group: "window", kind: "number", min: 200, max: 10000, unit: "px", help: "The size on first start, and again after you change it. Otherwise the app opens at the size you left it. Apps built with pake-cli on Windows read it in screen pixels, so on a display scaled to 125 % they open smaller." },
+  { key: "width", label: "Width", group: "window", kind: "number", min: 200, max: 10000, unit: "px", help: "The size on first start, and again after you change it. Otherwise the app opens at the size you left it." },
   { key: "height", label: "Height", group: "window", kind: "number", min: 200, max: 10000, unit: "px" },
   {
     key: "minWidth", label: "Minimum width", group: "window", kind: "number", min: 0, max: 10000, unit: "px",
@@ -127,12 +89,12 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     key: "titleBarFollowsPage", label: "Title bar in the page's colour", group: "window", kind: "bool", platforms: ["macos"],
-    help: "The title bar takes the colour along the top of the page, so it reads as part of it. Apps built with pake-cli keep a standard title bar.",
+    help: "The title bar takes the colour along the top of the page, so it reads as part of it.",
     disabledWhen: (o) => (o.hideTitleBar ? "The hidden title bar already shows the page up to the top." : null),
   },
   {
     key: "navigationButtons", label: "Back and Forward buttons", group: "window", kind: "bool", platforms: ["macos"],
-    help: "In the title bar, beside the window buttons, for going back without a trackpad swipe or Cmd-[. Apps built with pake-cli have none.",
+    help: "In the title bar, beside the window buttons, for going back without a trackpad swipe or Cmd-[.",
   },
   {
     key: "hideWindowDecorations", label: "Frameless window", group: "window", kind: "bool", platforms: ["windows", "linux"],
@@ -150,12 +112,12 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     key: "hideDockIcon", label: "No Dock icon", group: "behaviour", kind: "bool", platforms: ["macos"],
-    help: "The app lives in its menu bar icon, like a music player left playing, and stays out of the Dock and Cmd-Tab. Apps built with pake-cli keep their Dock icon.",
+    help: "The app lives in its menu bar icon, like a music player left playing, and stays out of the Dock and Cmd-Tab.",
     disabledWhen: (o) => (o.showSystemTray ? null : "Needs the system tray icon, to open the app again."),
   },
   {
     key: "launchAtLogin", label: "Open at sign-in", group: "behaviour", kind: "bool",
-    help: "The app opens when you sign in to your computer, hidden in the tray if Start hidden in the tray is on. It takes effect the next time the app starts. Apps built with pake-cli don't open at sign-in.",
+    help: "The app opens when you sign in to your computer, hidden in the tray if Start hidden in the tray is on. It takes effect the next time the app starts.",
   },
   {
     key: "hideOnClose", label: "When the window closes", group: "behaviour", kind: "tri",
@@ -207,7 +169,7 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     key: "runScriptsEarly", label: "Run custom JavaScript early", group: "content", kind: "bool", advanced: true,
-    help: "Runs it as each page starts, before the site's own scripts, instead of once the page has loaded. The page is still empty then. Apps built with pake-cli always wait.",
+    help: "Runs it as each page starts, before the site's own scripts, instead of once the page has loaded. The page is still empty then.",
   },
 
   // Extensions
@@ -266,34 +228,15 @@ export const OPTIONS: OptionDef[] = [
   },
   {
     key: "wasm", label: "WebAssembly threads (SharedArrayBuffer)", group: "network", kind: "bool", advanced: true, platforms: ["windows"],
-    help: "On macOS and Linux it only covers local apps, so it has no effect on websites there.",
+    help: "WebView2 turns it on for every page the app opens, without the headers a site would otherwise need. WebKit, on macOS and Linux, has no such switch.",
   },
 
-  // Packaging
-  { key: "appVersion", label: "Version", group: "packaging", kind: "text", mono: true, short: true, placeholder: "1.0.0" },
-  { key: "targets", label: "Format", group: "packaging", kind: "select", choices: targetChoices },
+  // The app itself
+  { key: "appVersion", label: "Version", group: "packaging", kind: "text", mono: true, short: true, placeholder: "1.0.0", help: "Shown in the app's About box and in your system's list of apps." },
   {
-    key: "installerLanguage", label: "Installer language", group: "packaging", kind: "select", platforms: ["windows"],
-    choices: () => INSTALLER_LANGUAGES.map((l) => ({ value: l, label: `${LANGUAGE_NAMES[l] ?? l} (${l})` })),
+    key: "devtools", label: "Developer tools", group: "packaging", kind: "bool", advanced: true,
+    help: "The browser's developer tools, for looking into a page: F12 or Ctrl+Shift+I on Windows and Linux, View > Toggle Developer Tools on macOS.",
   },
-  {
-    key: "install", label: "Install into /Applications", group: "packaging", kind: "bool", platforms: ["macos"],
-    risk: "An existing copy with the same name is replaced without asking.",
-  },
-  { key: "multiArch", label: "Universal binary", group: "packaging", kind: "bool", platforms: ["macos"], advanced: true },
-  {
-    key: "bundle", label: "Make installer packages", group: "packaging", kind: "bool", platforms: ["linux"], advanced: true,
-    help: "Turn off to build only the executable.",
-  },
-  {
-    key: "windowsToolchain", label: "Toolchain", group: "packaging", kind: "select", platforms: ["windows"], advanced: true,
-    choices: () => [
-      { value: "", label: "MSVC (default)" },
-      { value: "msvc", label: "MSVC" },
-      { value: "gnu", label: "GNU (x64 only)" },
-    ],
-  },
-  { key: "debug", label: "Debug build", group: "packaging", kind: "bool", advanced: true, help: "Slower, larger, with developer tools and verbose logs." },
 ];
 
 /** FEATURES.md §7: limitations inherited from Pake, shown in About and on app details. */

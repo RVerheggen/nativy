@@ -1,12 +1,9 @@
-//! Nativy: turns websites into desktop apps by driving pake-cli.
+//! Nativy: turns websites into desktop apps, made from its own runtime.
 
 mod appdata;
 mod appicons;
 mod builder;
 mod commands;
-#[cfg(test)]
-mod e2e;
-mod envcheck;
 mod filterlists;
 mod error;
 mod extensions;
@@ -16,7 +13,6 @@ mod macapp;
 mod macsign;
 mod models;
 mod oldcopies;
-mod pake;
 mod runtimeapp;
 mod siteicon;
 mod state;
@@ -60,8 +56,6 @@ pub fn run() {
             commands::reveal_path,
             commands::read_build_log,
             commands::update_settings,
-            commands::check_environment,
-            commands::clear_build_lock,
             commands::get_cache_size,
             commands::clear_build_cache,
             commands::app_data_paths,

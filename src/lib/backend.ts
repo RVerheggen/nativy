@@ -6,7 +6,6 @@ import type {
   BuildLogEvent,
   BuildQueueEvent,
   BuildStartedEvent,
-  EnvReport,
   ExtensionInfo,
   FieldIssue,
   OldCopy,
@@ -41,16 +40,14 @@ export interface Backend {
   buildApp(id: string, monogram?: string): Promise<AppEntry>;
   /** Fetch a site's own icon (never from logo services) for the editor. */
   fetchSiteIcon(url: string): Promise<SiteIcon>;
-  /** Stop `id`'s build, or take it out of the queue. Without an id, stop
-   *  the running build. */
-  cancelBuild(id?: string): Promise<void>;
+  /** Take `id` out of the queue. */
+  cancelBuild(id: string): Promise<void>;
   launchApp(id: string): Promise<void>;
   revealApp(id: string): Promise<void>;
-  revealPath(which: "output" | "data" | "cache"): Promise<void>;
+  revealPath(which: "data" | "cache"): Promise<void>;
   readBuildLog(id: string): Promise<string>;
   updateSettings(settings: Settings): Promise<Settings>;
-  checkEnvironment(): Promise<EnvReport>;
-  clearBuildLock(): Promise<void>;
+  /** The cargo cache earlier pake-cli builds left: its size, and removing it. */
   getCacheSize(): Promise<number>;
   clearBuildCache(): Promise<void>;
   appDataPaths(id: string): Promise<string[]>;

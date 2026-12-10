@@ -25,7 +25,6 @@ import {
   DEFAULT_OPTIONS,
   errorMessage,
   isBackendError,
-  madeFromRuntime,
   type AppInput,
   type AppOptions,
   type ExtensionInfo,
@@ -496,7 +495,7 @@ export function AppEditorDialog() {
                 {isOpen && (
                   <div className="disclosure__body" id={`group-${g.id}`}>
                     {g.id === "content" && (
-                      <ContentEditor form={form} setField={setField} messagesFor={messagesFor} runtime={madeFromRuntime(form, os, snapshot.settings)} />
+                      <ContentEditor form={form} setField={setField} messagesFor={messagesFor} />
                     )}
                     {basic.map((def) => (
                       <div key={def.key} className={isHalfWidth(def) ? "opt opt--half" : "opt"}>
@@ -546,31 +545,20 @@ function ContentEditor({
   form,
   setField,
   messagesFor,
-  runtime,
 }: {
   form: AppInput;
   setField: <K extends keyof AppInput>(key: K, value: AppInput[K]) => void;
   messagesFor: (field: string) => FieldMessage[];
-  /** The app is made from Nativy's runtime, not built with pake-cli. */
-  runtime: boolean;
 }) {
   return (
     <>
       <Callout tone="info" icon={<Info size={15} />}>
-        Every app already includes Pake's built-in site styles, which hide promoted posts on X and YouTube's banner ad. Hide anything else with
-        CSS below.{" "}
-        {runtime
-          ? "To block ads and trackers, turn on Content blocking."
-          : "Apps built with pake-cli don't block ads or trackers at the network level."}
+        To block ads, trackers and cookie notices, turn on Content blocking. Hide anything else on a page with CSS below.
       </Callout>
       <Field
         label="Custom CSS"
         htmlFor="custom-css"
-        help={
-          runtime
-            ? "Applied to every page the app opens, before it first appears, even on sites that forbid inline styles. @import rules load only where the site's security policy allows their address."
-            : "Applied to every page the app opens."
-        }
+        help="Applied to every page the app opens, before it first appears, even on sites that forbid inline styles. @import rules load only where the site's security policy allows their address."
         messages={messagesFor("customCss")}
       >
         <Textarea

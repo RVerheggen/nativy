@@ -4,14 +4,13 @@
 //! `nativy/app.json`, which the runtime reads at launch. Seconds become
 //! milliseconds, and no Node, Rust or build tools are needed.
 //!
-//! Windows, macOS and Linux each have their own layout (`Places`). Apps with
-//! options only a compiled build has (WebAssembly headers, debug builds)
-//! still go through pake-cli; so does every app when the "Build with
-//! pake-cli" setting is on.
+//! Windows, macOS and Linux each have their own layout (`Places`). Before
+//! 0.3.0 apps could still be compiled with pake-cli; such an app is made
+//! from the runtime the next time it is made, keeping its sign-ins.
 //! An app that opens local files gets a copy of them in `nativy/site`, which
 //! the runtime serves (upstream's `local_site.rs`).
 
-use crate::models::{AppEntry, Artifact, Settings, SourceKind};
+use crate::models::{AppEntry, Artifact, SourceKind};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -39,22 +38,6 @@ fn plain_path(path: &Path) -> PathBuf {
     match text.strip_prefix(r"\\?\") {
         Some(rest) if !rest.starts_with(r"UNC\") => PathBuf::from(rest),
         _ => path.to_path_buf(),
-    }
-}
-
-/// Why this app is still built with pake-cli; `None` when the runtime
-/// makes it.
-pub fn pake_cli_reason(app: &AppEntry, settings: &Settings, os: &str) -> Option<&'static str> {
-    if settings.build_with_pake_cli {
-        Some("the setting to build with pake-cli is on")
-    } else if !matches!(os, "windows" | "macos" | "linux") {
-        Some("apps are made from the runtime on Windows, macOS and Linux only")
-    } else if app.options.wasm {
-        Some("WebAssembly apps need headers only a compiled build sets")
-    } else if app.options.debug {
-        Some("debug builds need a compiled build")
-    } else {
-        None
     }
 }
 
@@ -210,7 +193,10 @@ pub fn app_json(app: &AppEntry, tray_icon: Option<&str>, os: &str) -> Value {
     put("password_autosave", json!(os == "windows" && o.password_autosave));
     let title = o.title.trim();
     put("title", if title.is_empty() { Value::Null } else { json!(title) });
-    put("enable_wasm", json!(false));
+    // WebView2 starts with SharedArrayBuffer on, without the COOP/COEP
+    // headers pake-cli set at compile time. WebKit has no such switch.
+    put("enable_wasm", json!(os == "windows" && o.wasm));
+    put("devtools", json!(o.devtools));
     put("start_to_tray", json!(o.start_to_tray && o.show_system_tray));
     put("force_internal_navigation", json!(o.force_internal_navigation));
     let regex = match o.internal_url_regex.trim() {
@@ -1005,7 +991,7 @@ mod tests {
             "hide_title_bar", "hide_window_decorations", "always_on_top", "dark_mode", "activation_shortcut",
             "disabled_web_shortcuts", "hide_on_close", "incognito", "restore_last_url", "password_autosave", "title",
             "enable_wasm", "start_to_tray", "force_internal_navigation", "internal_url_regex", "enable_find", "zoom",
-            "ignore_certificate_errors", "new_window", "transparent_title_bar", "navigation_buttons", "hide_dock_icon",
+            "ignore_certificate_errors", "new_window", "transparent_title_bar", "navigation_buttons", "hide_dock_icon", "devtools",
         ];
         for key in w.keys() {
             assert!(known.contains(&key.as_str()), "{key}");
@@ -1247,19 +1233,20 @@ mod tests {
     }
 
     #[test]
-    fn most_apps_skip_pake_cli() {
-        let settings = Settings::default();
+    fn webassembly_and_developer_tools_reach_the_runtime() {
         let mut a = app();
-        for os in ["windows", "macos", "linux"] {
-            assert_eq!(pake_cli_reason(&a, &settings, os), None);
-        }
-        assert!(pake_cli_reason(&a, &settings, "freebsd").is_some());
-        assert!(pake_cli_reason(&a, &Settings { build_with_pake_cli: true, ..Settings::default() }, "windows").is_some());
+        let window = |a: &AppEntry, os| app_json(a, None, os)["config"]["windows"][0].clone();
+        assert_eq!(window(&a, "windows")["enable_wasm"], false);
+        assert_eq!(window(&a, "windows")["devtools"], false);
         a.options.wasm = true;
-        assert!(pake_cli_reason(&a, &settings, "windows").is_some());
-        a.options.wasm = false;
-        a.source = SourceKind::Local;
-        assert_eq!(pake_cli_reason(&a, &settings, "windows"), None);
+        a.options.devtools = true;
+        assert_eq!(window(&a, "windows")["enable_wasm"], true);
+        // WebKit has no switch for it.
+        assert_eq!(window(&a, "macos")["enable_wasm"], false);
+        assert_eq!(window(&a, "macos")["devtools"], true);
+        // Apps saved before 0.3.0 had pake-cli's debug build instead.
+        let old: crate::models::AppOptions = serde_json::from_str(r#"{"debug": true}"#).unwrap();
+        assert!(old.devtools);
     }
 
     fn local_app(dir: &Path) -> AppEntry {
@@ -1408,6 +1395,8 @@ mod tests {
         if let Ok(extension) = std::env::var("NATIVY_E2E_EXTENSION") {
             a.options.extensions = vec![extension];
         }
+        // WebAssembly threads (NATIVY_E2E_WASM=1).
+        a.options.wasm = std::env::var("NATIVY_E2E_WASM").is_ok_and(|v| v == "1");
         a.options.width = 900;
         a.options.height = 640;
         if let Ok(local) = std::env::var("NATIVY_E2E_LOCAL") {

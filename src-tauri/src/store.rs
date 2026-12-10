@@ -2,7 +2,7 @@
 //! folders builds use. All writes to `library.json` are atomic.
 
 use crate::error::{AppError, AppResult};
-use crate::models::Library;
+use crate::models::{AppEntry, Library};
 use crate::util;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -25,8 +25,8 @@ pub struct Paths {
     pub logs_dir: PathBuf,
     /// Per-build config, custom CSS/JS files.
     pub work_dir: PathBuf,
-    pub default_output_dir: PathBuf,
-    /// `CARGO_TARGET_DIR` for every build, shared between builds.
+    /// The cargo cache pake-cli builds shared (before 0.3.0). Settings offers
+    /// to remove it while it is there.
     pub cargo_target_dir: PathBuf,
     pub default_icon: PathBuf,
     /// Site icons fetched for the editor, until the app is saved (they are
@@ -39,11 +39,6 @@ impl Paths {
         let resolver = app.path();
         let data_dir = resolver.app_data_dir()?;
         let cache_root = resolver.app_cache_dir().unwrap_or_else(|_| data_dir.join("cache"));
-        let default_output_dir = resolver
-            .document_dir()
-            .or_else(|_| resolver.home_dir())
-            .map(|d| d.join("Nativy"))
-            .unwrap_or_else(|_| data_dir.join("apps"));
         Ok(Self {
             library_file: data_dir.join("library.json"),
             icons_dir: data_dir.join("icons"),
@@ -52,7 +47,6 @@ impl Paths {
             default_icon: data_dir.join("icons").join("default-icon.svg"),
             fetched_icons_dir: cache_root.join("fetched-icons"),
             cargo_target_dir: cache_root.join("cargo-target"),
-            default_output_dir,
             data_dir,
         })
     }
@@ -74,9 +68,23 @@ impl Paths {
     pub fn app_work_dir(&self, app_id: &str) -> PathBuf {
         self.work_dir.join(app_id)
     }
+}
 
-    pub fn build_lock(&self) -> PathBuf {
-        self.cargo_target_dir.join(".pake-build.lock")
+/// Where the UI's monogram for an app without an icon is written before a
+/// make, so the app looks like it does in Nativy.
+pub fn monogram_path(paths: &Paths, app_id: &str) -> PathBuf {
+    paths.app_work_dir(app_id).join("monogram.png")
+}
+
+/// The image an app is made with. No icon of its own: the monogram Nativy
+/// shows for the app (drawn by the UI, see `monogram_path`), else the
+/// neutral default.
+pub fn icon_for(paths: &Paths, app: &AppEntry) -> PathBuf {
+    let monogram = monogram_path(paths, &app.id);
+    match &app.icon {
+        Some(icon) => PathBuf::from(icon),
+        None if monogram.is_file() => monogram,
+        None => paths.default_icon.clone(),
     }
 }
 

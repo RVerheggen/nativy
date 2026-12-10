@@ -90,7 +90,7 @@ window.addEventListener("load", async () => {
       // The test extension's content script marks the page (Windows only).
       let extension = false;
       for (let i = 0; i < 24 && !(extension = document.documentElement.dataset.nativyExtension === "1"); i++) await sleep(250);
-      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], screen: [screen.availWidth, screen.availHeight], imported, ipc, blocking, whileLoading, extension });
+      await send({ step, href: location.href, pageStyleBlocked, violations, probeAtHead, size: [innerWidth, innerHeight], screen: [screen.availWidth, screen.availHeight], imported, ipc, blocking, whileLoading, extension, sharedMemory: typeof SharedArrayBuffer === "function" });
       // The setting is 100. A remembered zoom from an older setting (90)
       // gives way once; a zoom chosen since then is kept.
       localStorage.setItem("nativyZoomSetting", "90");
@@ -195,7 +195,7 @@ async function webApp() {
   }));
   writeFileSync(join(extension, "mark.js"), 'document.documentElement.dataset.nativyExtension = "1";');
   const withExtension = os === "windows";
-  const app = makeApp({ NATIVY_E2E_URL: address, NATIVY_E2E_FILTERS: filters, ...(withExtension ? { NATIVY_E2E_EXTENSION: extension } : {}) });
+  const app = makeApp({ NATIVY_E2E_URL: address, NATIVY_E2E_FILTERS: filters, ...(withExtension ? { NATIVY_E2E_EXTENSION: extension, NATIVY_E2E_WASM: "1" } : {}) });
   app.extra = [filters, extension];
 
   // State an older version of the app's settings left: another address, a
@@ -241,6 +241,8 @@ async function webApp() {
   check("blocking uses Nativy's cached lists: the ad script is blocked, the other loads", !b.ad && b.control, JSON.stringify(b));
   check("blocking hides elements, under a strict Content-Security-Policy", b.hidden, JSON.stringify(b));
   if (withExtension) check("an added extension runs on the page", first.extension === true, String(first.extension));
+  // The page sends no COOP/COEP headers, so only the runtime's switch makes it there.
+  if (withExtension) check("WebAssembly threads: SharedArrayBuffer is there", first.sharedMemory === true, String(first.sharedMemory));
   const w8 = first.whileLoading;
   check("the window shows while the page is still loading", w8?.visibility === "visible" && w8?.readyState === "loading", JSON.stringify(w8));
   const reset = await waitForReport(app, (r) => r.step === 1, "the reload after a changed Zoom setting");

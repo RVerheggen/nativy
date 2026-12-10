@@ -13,8 +13,6 @@ const COMMANDS: &[&str] = &[
     "reveal_path",
     "read_build_log",
     "update_settings",
-    "check_environment",
-    "clear_build_lock",
     "get_cache_size",
     "clear_build_cache",
     "app_data_paths",

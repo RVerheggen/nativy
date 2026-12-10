@@ -56,13 +56,8 @@ export interface AppOptions {
   userAgent: string;
   ignoreCertificateErrors: boolean;
   wasm: boolean;
-  targets: string;
-  multiArch: boolean;
-  bundle: boolean;
-  install: boolean;
-  windowsToolchain: string;
-  installerLanguage: string;
-  debug: boolean;
+  /** The browser's developer tools in the app (was pake-cli's debug build). */
+  devtools: boolean;
 }
 
 export const DEFAULT_OPTIONS: AppOptions = {
@@ -115,13 +110,7 @@ export const DEFAULT_OPTIONS: AppOptions = {
   userAgent: "",
   ignoreCertificateErrors: false,
   wasm: false,
-  targets: "",
-  multiArch: false,
-  bundle: true,
-  install: false,
-  windowsToolchain: "",
-  installerLanguage: "en-US",
-  debug: false,
+  devtools: false,
 };
 
 export type SourceKind = "web" | "local";
@@ -227,43 +216,30 @@ export interface AppInput {
 }
 
 export type ThemePreference = "system" | "light" | "dark";
-export type CliSource = "auto" | "global" | "npx" | "custom";
 
 export interface Settings {
   theme: ThemePreference;
-  outputDir: string | null;
-  cliSource: CliSource;
-  cliCustomPath: string;
   notifyOnComplete: boolean;
-  useCnMirror: boolean;
   /** Give apps without an image the site's own icon. */
   siteIcons: boolean;
-  /** Build every app with pake-cli instead of making it from the runtime. */
-  buildWithPakeCli: boolean;
 }
 
-/** Whether Nativy makes `app` from its own runtime (no compiler) rather
- *  than building it with pake-cli. Mirrors `runtimeapp::pake_cli_reason`. */
-export function madeFromRuntime(app: Pick<AppEntry, "source" | "options">, os: OS, settings: Settings): boolean {
-  return ["windows", "macos", "linux"].includes(os) && !settings.buildWithPakeCli && !app.options.wasm && !app.options.debug;
-}
-
-/** Built with pake-cli, and made from the runtime when built again: Nativy
- *  offers to move it (REWRITE_PLAN.md section 9). Its sign-ins come along
- *  (`appdata::carry_over_profile`); its page then offers to remove the old copy. */
-export function canMoveToRuntime(app: AppEntry, os: OS, settings: Settings): boolean {
-  return !!app.lastBuild?.ok && !app.lastBuild.runtime && madeFromRuntime(app, os, settings);
+/** Built with pake-cli before 0.3.0: made from the runtime when made again,
+ *  so Nativy offers to move it (REWRITE_PLAN.md section 9). Its sign-ins
+ *  come along (`appdata::carry_over_profile`); its page then offers to remove
+ *  the old copy. */
+export function canMoveToRuntime(app: AppEntry): boolean {
+  return !!app.lastBuild?.ok && !app.lastBuild.runtime;
 }
 
 export interface Snapshot {
   apps: AppEntry[];
   settings: Settings;
   platform: { os: OS; arch: string };
-  defaultOutputDir: string;
+  /** The cargo cache earlier pake-cli builds left, while it is there. */
   cacheDir: string;
   dataDir: string;
   version: string;
-  pakeVersion: string;
   /** The runtime Nativy makes apps from. */
   runtimeVersion: string;
   building: { appId: string; startedAt: number } | null;
@@ -284,23 +260,6 @@ export interface BackendError {
   message: string;
   hint?: string;
   issues?: FieldIssue[];
-}
-
-export type CheckStatus = "ok" | "warning" | "missing";
-
-export interface EnvCheck {
-  id: string;
-  label: string;
-  status: CheckStatus;
-  detail: string;
-  hint: string | null;
-  fix: string | null;
-}
-
-export interface EnvReport {
-  checks: EnvCheck[];
-  ready: boolean;
-  cli: string;
 }
 
 export interface BuildLogEvent {

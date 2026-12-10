@@ -1,15 +1,13 @@
 //! Data model shared with the frontend (`src/lib/types.ts` mirrors these).
 //! All structs serialise as camelCase.
 //!
-//! `AppOptions` field names are Pake's config-file keys (the camelCase CLI
-//! option names in `schema/pake.schema.json` of pake-cli 3.21). Every row of
-//! the FEATURES.md §11 checklist marked **Expose** has a field here; rows
-//! marked **Pinned** are set by Nativy when it writes the config
-//! (`identifier`, `icon`, `keepBinary`), see `pake::config`.
+//! `AppOptions` field names began as Pake's config-file keys (the camelCase
+//! CLI option names of pake-cli 3.21); `runtimeapp::app_json` maps them onto
+//! the runtime's `nativy/app.json`.
 
 use serde::{Deserialize, Serialize};
 
-/// Per-app options forwarded to pake-cli.
+/// Per-app options, written into the app's `nativy/app.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppOptions {
@@ -101,20 +99,10 @@ pub struct AppOptions {
     pub ignore_certificate_errors: bool,
     pub wasm: bool,
 
-    // Packaging (R-PKG-*)
-    /// Empty = the platform's default installer format.
-    pub targets: String,
-    /// macOS universal binary.
-    pub multi_arch: bool,
-    /// `false` = binary only (Linux).
-    pub bundle: bool,
-    /// macOS: install into /Applications.
-    pub install: bool,
-    /// Windows: `msvc` or `gnu`; empty = Pake default (msvc).
-    pub windows_toolchain: String,
-    /// Windows MSI language.
-    pub installer_language: String,
-    pub debug: bool,
+    /// The browser's developer tools in the app. Apps saved before 0.3.0 call
+    /// it `debug`, pake-cli's debug build, which had them.
+    #[serde(alias = "debug")]
+    pub devtools: bool,
 }
 
 impl Default for AppOptions {
@@ -169,13 +157,7 @@ impl Default for AppOptions {
             user_agent: String::new(),
             ignore_certificate_errors: false,
             wasm: false,
-            targets: String::new(),
-            multi_arch: false,
-            bundle: true,
-            install: false,
-            windows_toolchain: String::new(),
-            installer_language: "en-US".into(),
-            debug: false,
+            devtools: false,
         }
     }
 }
@@ -321,46 +303,21 @@ pub enum ThemePreference {
     Dark,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum CliSource {
-    /// A global `pake` of the pinned version if installed, otherwise npx.
-    #[default]
-    Auto,
-    Global,
-    Npx,
-    Custom,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub theme: ThemePreference,
-    /// `None` uses the default output folder.
-    pub output_dir: Option<String>,
-    pub cli_source: CliSource,
-    /// Path to a `pake` executable when `cli_source` is `Custom`.
-    pub cli_custom_path: String,
     pub notify_on_complete: bool,
-    /// Sets `PAKE_USE_CN_MIRROR=1` (R-PKG-8).
-    pub use_cn_mirror: bool,
     /// Give apps without an image the site's own icon, fetched from the site.
     pub site_icons: bool,
-    /// Build every app with pake-cli, as before Nativy had its own runtime.
-    pub build_with_pake_cli: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: ThemePreference::System,
-            output_dir: None,
-            cli_source: CliSource::Auto,
-            cli_custom_path: String::new(),
             notify_on_complete: true,
-            use_cn_mirror: false,
             site_icons: true,
-            build_with_pake_cli: false,
         }
     }
 }
@@ -408,11 +365,10 @@ pub struct Snapshot {
     pub apps: Vec<AppEntry>,
     pub settings: Settings,
     pub platform: PlatformInfo,
-    pub default_output_dir: String,
+    /// The cargo cache earlier pake-cli builds left, while it is there.
     pub cache_dir: String,
     pub data_dir: String,
     pub version: String,
-    pub pake_version: String,
     /// The runtime Nativy makes apps from.
     pub runtime_version: String,
     pub building: Option<ActiveBuildInfo>,
@@ -466,34 +422,4 @@ pub struct FieldIssue {
 pub enum Severity {
     Error,
     Warning,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum CheckStatus {
-    Ok,
-    Warning,
-    Missing,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnvCheck {
-    pub id: String,
-    pub label: String,
-    pub status: CheckStatus,
-    pub detail: String,
-    pub hint: Option<String>,
-    /// Set when Nativy can fix it itself (e.g. `clear-lock`).
-    pub fix: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnvReport {
-    pub checks: Vec<EnvCheck>,
-    /// True when nothing is `Missing`.
-    pub ready: bool,
-    /// How pake-cli will be run, e.g. `npx --yes pake-cli@3.21.0`.
-    pub cli: String,
 }

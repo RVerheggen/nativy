@@ -111,7 +111,6 @@ function Shell() {
         onToggle={toggleSidebar}
         version={snapshot.version}
         updateStatus={<UpdateNotice collapsed={collapsed} />}
-        pakeVersion={snapshot.pakeVersion}
         onNavigate={(t) => (t === "create" ? openEditor({ mode: "create" }) : navigate({ name: t }))}
         buildStatus={
           buildingApp && (

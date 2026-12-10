@@ -17,7 +17,6 @@ import {
   Pencil,
   Play,
   ShieldAlert,
-  Square,
   Trash2,
 } from "lucide-react";
 import { AppIcon, StatusBadge } from "../components/app";
@@ -26,7 +25,7 @@ import { ConfirmDialog, DropdownMenu, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
 import { buildSteps, type BuildStep } from "../lib/buildSteps";
 import { displayUrl, formatBytes, formatDuration, formatRelative } from "../lib/format";
-import { DEFAULT_OPTIONS, canMoveToRuntime, errorMessage, madeFromRuntime, type AppEntry, type AppProblems, type OldCopy, type OS } from "../lib/types";
+import { DEFAULT_OPTIONS, canMoveToRuntime, errorMessage, type AppEntry, type AppProblems, type OldCopy, type OS } from "../lib/types";
 import { OPTIONS, PLATFORM_LABEL, platformBadge } from "../lib/options";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
@@ -69,7 +68,6 @@ export function AppDetailsView({ id }: { id: string }) {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetPaths, setResetPaths] = useState<string[]>([]);
   const [resetting, setResetting] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const [problems, setProblems] = useState<AppProblems>({ error: null, warnings: [] });
   const [oldCopies, setOldCopies] = useState<OldCopy[]>([]);
   const [removingCopy, setRemovingCopy] = useState<OldCopy | null>(null);
@@ -90,7 +88,6 @@ export function AppDetailsView({ id }: { id: string }) {
   useEffect(() => {
     if (!app || building) return;
     void backend.readBuildLog(app.id).then(setStoredLog).catch(() => setStoredLog(""));
-    setCancelling(false);
   }, [app?.id, app?.lastBuild?.finishedAt, building, backend]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Problems from the app's last start (apps made from the runtime): on
@@ -132,7 +129,8 @@ export function AppDetailsView({ id }: { id: string }) {
   const iconSrc = app.icon ? backend.iconUrl(app.icon) || null : null;
   const last = app.lastBuild;
   // Made from the runtime: a short list of steps, the log behind a toggle.
-  const runtimeBuild = building || queued || !last ? madeFromRuntime(app, os, snapshot.settings) : !!last.runtime;
+  // Apps built with pake-cli before 0.3.0 kept a full log and no steps.
+  const runtimeBuild = building || queued || !last || !!last.runtime;
   const steps = runtimeBuild ? buildSteps(logText) : [];
   const logShown = !runtimeBuild || showLog;
   // What Nativy launches: the executable, or a macOS app bundle.
@@ -165,15 +163,8 @@ export function AppDetailsView({ id }: { id: string }) {
             </Button>
           )}
           {building ? (
-            <Button
-              icon={<Square size={14} />}
-              loading={cancelling}
-              onClick={() => {
-                setCancelling(true);
-                void cancelBuild(app.id).catch(() => setCancelling(false));
-              }}
-            >
-              Cancel build
+            <Button icon={<Hammer size={16} />} loading disabled>
+              Building
             </Button>
           ) : queued ? (
             <Button icon={<ListX size={16} />} onClick={() => void cancelBuild(app.id).catch(() => {})}>
@@ -212,7 +203,7 @@ export function AppDetailsView({ id }: { id: string }) {
 
       <div className="detail-grid">
         <div className="stack">
-          {canMoveToRuntime(app, os, snapshot.settings) && !building && !queued && (
+          {canMoveToRuntime(app) && !building && !queued && (
             <Callout icon={<ArrowRightLeft size={16} />} title="Built with pake-cli">
               <p>
                 Moving makes {app.name} again from Nativy's runtime, in a moment and without build tools. Its sign-ins and settings come along.
@@ -288,9 +279,7 @@ export function AppDetailsView({ id }: { id: string }) {
               <div className="card__body stack stack--sm">
                 <div className="progress" role="progressbar" aria-label={`Building ${app.name}`} />
                 <p className="small muted">
-                  {runtimeBuild
-                    ? "Making the app from Nativy's runtime."
-                    : "The first build downloads pake-cli and the Rust toolchain and can take several minutes. Later builds reuse the cache."}
+                  Making the app from Nativy's runtime.
                 </p>
                 {steps.length > 0 && <StepList steps={steps} />}
               </div>
@@ -317,14 +306,7 @@ export function AppDetailsView({ id }: { id: string }) {
             {!building && !last && (
               <div className="card__body">
                 <p className="small muted">
-                  {madeFromRuntime(app, snapshot.platform.os, snapshot.settings) ? (
-                    <>Building makes a native app from this website in a moment, from Nativy's runtime. No build tools are needed.</>
-                  ) : (
-                    <>
-                      Building turns this website into a native app with pake-cli {snapshot.pakeVersion}. Check the build tools under pake-cli in Settings first
-                      if this is your first build.
-                    </>
-                  )}
+                  Building makes a native app from this website in a moment, from Nativy's runtime. No build tools are needed.
                 </p>
               </div>
             )}
@@ -520,12 +502,7 @@ export function AppDetailsView({ id }: { id: string }) {
                   <li>Passkeys are bound to this app and this Mac.</li>
                 </>
               )}
-              <li>
-                Every app includes Pake's built-in site styles.{" "}
-                {last?.runtime
-                  ? "Content blocking in the app's settings blocks ads and trackers; custom CSS hides anything else."
-                  : "Apps built with pake-cli don't block ads at the network level; use custom CSS to hide elements."}
-              </li>
+              <li>Content blocking in the app's settings blocks ads and trackers; custom CSS hides anything else.</li>
             </ul>
           </Card>
         </div>

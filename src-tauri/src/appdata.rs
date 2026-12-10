@@ -87,9 +87,6 @@ pub fn reset(handle: &AppHandle, app: &AppEntry) -> Result<Vec<String>, String> 
 ///   user left them.
 /// - the last page (`last-url.txt`), when it is on another site than the
 ///   app's address, which happens when the address was changed.
-///
-/// The zoom the page remembers is reset by a script instead; see
-/// `pake::zoom_script`.
 pub fn sync_saved_state(handle: &AppHandle, app: &AppEntry) {
     // An app made from Nativy's runtime does this itself, at every start.
     if crate::runtimeapp::is_made_from_runtime(app) {

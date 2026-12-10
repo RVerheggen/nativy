@@ -62,8 +62,6 @@
     "allow-reveal-path",
     "allow-read-build-log",
     "allow-update-settings",
-    "allow-check-environment",
-    "allow-clear-build-lock",
     "allow-get-cache-size",
     "allow-clear-build-cache",
     "allow-app-data-paths",

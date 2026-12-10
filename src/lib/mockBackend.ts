@@ -11,14 +11,13 @@ import type {
   BuildLogEvent,
   BuildQueueEvent,
   BuildStartedEvent,
-  EnvReport,
   IconOrigin,
   OS,
   Settings,
   SiteIcon,
   Snapshot,
 } from "./types";
-import { DEFAULT_OPTIONS, madeFromRuntime } from "./types";
+import { DEFAULT_OPTIONS } from "./types";
 import { checkInput, normalizeWebUrl } from "./validation";
 
 const RUNTIME_VERSION = "0.1.0+bf5f7bf7";
@@ -35,13 +34,8 @@ function detectOs(): OS {
 
 const DEFAULT_SETTINGS: Settings = {
   theme: "system",
-  outputDir: null,
-  cliSource: "auto",
-  cliCustomPath: "",
   notifyOnComplete: true,
-  useCnMirror: false,
   siteIcons: true,
-  buildWithPakeCli: false,
 };
 
 /** Where an app's icon comes from, as the Rust backend works it out. */
@@ -112,9 +106,9 @@ function demoApps(os: OS): AppEntry[] {
       ...base("Notes", "https://notes.example.com/", 3),
       status: "failed",
       lastBuild: {
-        startedAt: now - 7_200_000, finishedAt: now - 7_150_000, ok: false, cancelled: false, exitCode: 4, warnings: [],
-        error: { code: "ENV_MISSING", message: "Rust was not found.", hint: "Check the build tools under pake-cli in Settings." },
-        command: "npx --yes pake-cli@3.21.0 --config … --json",
+        startedAt: now - 7_200_000, finishedAt: now - 7_199_600, ok: false, cancelled: false, exitCode: 1, warnings: [],
+        error: { code: "RUNTIME_APP_FAILED", message: "cannot install Notes: Access is denied. (os error 5)", hint: null },
+        command: "Made from Nativy's runtime", runtime: true, runtimeVersion: RUNTIME_VERSION,
       },
     },
     base("Calendar", "https://calendar.example.com/", 4),
@@ -223,74 +217,10 @@ export function createMockBackend(): Backend {
         cancelled,
         exitCode: cancelled ? null : ok ? 0 : 1,
         warnings: [],
-        error: ok || cancelled ? null : { code: "RUNTIME_APP_FAILED", message: `cannot install ${exe}: Access is denied. (os error 5)`, hint: 'Turn on "Build with pake-cli" in Settings to build it the old way.' },
+        error: ok || cancelled ? null : { code: "RUNTIME_APP_FAILED", message: `cannot install ${exe}: Access is denied. (os error 5)`, hint: null },
         command: "Made from Nativy's runtime",
         runtime: true,
         runtimeVersion: RUNTIME_VERSION,
-      },
-    }));
-    doneListeners.forEach((l) => l({ app: updated, ok, cancelled }));
-    void pump();
-  }
-
-  async function simulateBuild(app: AppEntry) {
-    if (madeFromRuntime(app, os, state.settings)) return simulateRuntimeBuild(app);
-    const lines = [
-      `Nativy build log for ${app.name}`,
-      `Command: npx --yes pake-cli@3.21.0 --config "<work>/${app.id}/pake.config.json" --json`,
-      "",
-      app.icon ? "✼ Using the icon you provided." : "✼ Using the icon Nativy provided.",
-      "✼ Installing package dependencies...",
-      "   Compiling proc-macro2 v1.0.95",
-      "   Compiling serde v1.0.219",
-      "   Compiling tauri v2.8.4",
-      "   Compiling pake v3.21.0",
-      "    Finished `release` profile [optimized] target(s) in 1m 12s",
-      `       Built application at: target/release/pake-${app.name.toLowerCase()}`,
-      os === "windows" ? "        Info Target: x64" : "        Info Bundling",
-      `✔ Build success!`,
-    ];
-    const fails = app.url.includes("fail");
-    let log = "";
-    for (const [i, line] of lines.entries()) {
-      await delay(i < 3 ? 60 : 380);
-      if (!building || building.cancelled) break;
-      if (fails && i === 8) {
-        const err = "error: linking with `link.exe` failed: exit code: 1181";
-        log += `${err}\n`;
-        logListeners.forEach((l) => l({ appId: app.id, line: err }));
-        break;
-      }
-      log += `${line}\n`;
-      logListeners.forEach((l) => l({ appId: app.id, line }));
-    }
-    const cancelled = building?.cancelled ?? false;
-    const ok = !cancelled && !fails;
-    const ext = os === "windows" ? "msi" : os === "macos" ? "dmg" : "deb";
-    const prev = app.status;
-    const startedAt = building?.startedAt ?? Date.now();
-    building = null;
-    log += cancelled ? "\n[nativy] Build cancelled.\n" : ok ? "\n[nativy] Build finished.\n" : "\n[nativy] Build failed: The build failed. (BUILD_FAILED)\n";
-    state.logs[app.id] = log;
-    const updated = patch(app.id, (a) => ({
-      ...a,
-      status: ok ? "ready" : cancelled ? (prev === "building" ? "draft" : prev) : "failed",
-      artifacts: ok
-        ? [
-            { path: `${a.name}.${ext}`, sizeBytes: 3_900_000, format: ext },
-            { path: os === "windows" ? `${a.name}.exe` : `${a.name}-binary`, sizeBytes: 9_200_000, format: "binary" },
-          ]
-        : a.artifacts,
-      outputDir: ok ? `~/Documents/Nativy/${a.id.slice(0, 6)}/build-${startedAt}` : a.outputDir,
-      lastBuild: {
-        startedAt,
-        finishedAt: Date.now(),
-        ok,
-        cancelled,
-        exitCode: cancelled ? null : ok ? 0 : 3,
-        warnings: [],
-        error: ok || cancelled ? null : { code: "BUILD_FAILED", message: "The build failed.", hint: "See the build log for the compiler output." },
-        command: "npx --yes pake-cli@3.21.0 --config … --json",
       },
     }));
     doneListeners.forEach((l) => l({ app: updated, ok, cancelled }));
@@ -320,7 +250,7 @@ export function createMockBackend(): Backend {
         building = { appId: id, startedAt, cancelled: false };
         const updated = patch(id, (a) => ({ ...a, status: "building" }));
         startListeners.forEach((l) => l({ app: updated, startedAt }));
-        void simulateBuild({ ...app });
+        void simulateRuntimeBuild({ ...app });
       }
     } finally {
       pumping = false;
@@ -335,11 +265,9 @@ export function createMockBackend(): Backend {
         apps: state.apps,
         settings: state.settings,
         platform: { os, arch: "x86_64" },
-        defaultOutputDir: os === "windows" ? "C:\\Users\\you\\Documents\\Nativy" : "~/Documents/Nativy",
         cacheDir: os === "windows" ? "C:\\Users\\you\\AppData\\Local\\app.nativy.desktop\\cargo-target" : "~/.cache/app.nativy.desktop/cargo-target",
         dataDir: os === "windows" ? "C:\\Users\\you\\AppData\\Roaming\\app.nativy.desktop" : "~/.local/share/app.nativy.desktop",
         version: "0.1.0 (browser preview)",
-        pakeVersion: "3.21.0",
         runtimeVersion: RUNTIME_VERSION,
         building: building ? { appId: building.appId, startedAt: building.startedAt } : null,
         queue,
@@ -406,12 +334,8 @@ export function createMockBackend(): Backend {
       return find(id);
     },
     async cancelBuild(id) {
-      if (id && queue.includes(id)) {
-        setQueue(queue.filter((q) => q !== id));
-        return;
-      }
-      if (!building || (id && building.appId !== id)) fail("NOT_RUNNING", "No build is running.");
-      building!.cancelled = true;
+      if (!queue.includes(id)) fail("NOT_RUNNING", "This app is not waiting to be made.");
+      setQueue(queue.filter((q) => q !== id));
     },
     async launchApp(id) {
       const app = find(id);
@@ -429,30 +353,6 @@ export function createMockBackend(): Backend {
       save();
       return settings;
     },
-    async checkEnvironment(): Promise<EnvReport> {
-      await delay(500);
-      const platform =
-        os === "windows"
-          ? [
-              { id: "msvc", label: "MSVC C++ build tools", status: "ok" as const, detail: "Visual Studio C++ tools found.", hint: null, fix: null },
-              { id: "webview2", label: "WebView2 runtime", status: "ok" as const, detail: "131.0.2903.70", hint: null, fix: null },
-            ]
-          : os === "macos"
-            ? [{ id: "xcode", label: "Xcode command line tools", status: "ok" as const, detail: "/Library/Developer/CommandLineTools", hint: null, fix: null }]
-            : [{ id: "webkit", label: "WebKitGTK 4.1 development files", status: "ok" as const, detail: "webkit2gtk-4.1 found.", hint: null, fix: null }];
-      return {
-        ready: true,
-        cli: "npx --yes pake-cli@3.21.0",
-        checks: [
-          { id: "node", label: "Node.js 22.12 or newer", status: "ok", detail: "v22.19.0", hint: null, fix: null },
-          { id: "cargo", label: "Rust and cargo", status: "ok", detail: "cargo 1.95.0", hint: null, fix: null },
-          ...platform,
-          { id: "pake", label: "pake-cli 3.21.0", status: "ok", detail: "Runs through npx --yes pake-cli@3.21.0; the first build downloads it.", hint: null, fix: null },
-          { id: "lock", label: "Build cache lock", status: "ok", detail: "No lock held.", hint: null, fix: null },
-        ],
-      };
-    },
-    async clearBuildLock() {},
     async getCacheSize() {
       await delay(200);
       return 1_840_000_000;
@@ -565,8 +465,8 @@ export function createMockBackend(): Backend {
     },
     async quitApp() {
       setQueue([]);
-      if (building) await backend.cancelBuild();
-      await delay(900);
+      while (building) await delay(100);
+      await delay(300);
       document.body.textContent = "Nativy quit (simulated). Reload to start again.";
     },
   };

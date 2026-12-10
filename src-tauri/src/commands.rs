@@ -3,13 +3,11 @@
 
 use crate::appdata;
 use crate::builder;
-use crate::envcheck;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    ActiveBuildInfo, AppEntry, AppInput, AppStatus, EnvReport, FieldIssue, IconOrigin, PlatformInfo, Settings, Snapshot,
+    ActiveBuildInfo, AppEntry, AppInput, AppStatus, FieldIssue, IconOrigin, PlatformInfo, Settings, Snapshot,
 };
 use crate::siteicon;
-use crate::pake;
 use crate::state::AppState;
 use crate::store;
 use crate::util;
@@ -25,11 +23,9 @@ fn snapshot(state: &AppState, handle: &AppHandle) -> Snapshot {
         apps: lib.apps.clone(),
         settings: lib.settings.clone(),
         platform: PlatformInfo::current(),
-        default_output_dir: state.paths.default_output_dir.display().to_string(),
         cache_dir: state.paths.cargo_target_dir.display().to_string(),
         data_dir: state.paths.data_dir.display().to_string(),
         version: handle.package_info().version.to_string(),
-        pake_version: pake::PAKE_CLI_VERSION.into(),
         runtime_version: crate::runtimeapp::RUNTIME_VERSION.into(),
         building: state.active().as_ref().map(|b| ActiveBuildInfo { app_id: b.app_id.clone(), started_at: b.started_at }),
         queue: state.queued_ids(),
@@ -170,14 +166,8 @@ pub fn delete_app(
     if remove_outputs {
         let places = builder::runtime_places(&handle)?;
         crate::runtimeapp::remove(&app, &places).map_err(|m| AppError::new("IO", m))?;
-        let settings = state.lib().settings.clone();
-        let root = builder::app_output_root(&settings, &state.paths.default_output_dir, &app);
-        let mut roots = vec![root];
-        // The output folder may have moved since (a settings change).
-        if let Some(parent) = app.output_dir.as_ref().and_then(|d| Path::new(d).parent().map(Path::to_path_buf)) {
-            roots.push(parent);
-        }
-        for root in roots {
+        // The folder of an earlier pake-cli build: `<output root>/<slug>-<id6>/build-<time>`.
+        if let Some(root) = app.output_dir.as_ref().and_then(|d| Path::new(d).parent().map(Path::to_path_buf)) {
             let ours = root.file_name().map(|n| n.to_string_lossy().ends_with(&app.id[..6.min(app.id.len())])).unwrap_or(false);
             if ours && root.is_dir() {
                 std::fs::remove_dir_all(&root)
@@ -205,12 +195,8 @@ pub async fn build_app(handle: AppHandle, id: String, monogram: Option<String>) 
     }
     // Problems show now, not when the app's turn comes.
     builder::validate_for_build(&state, &app, OS)?;
-    let settings = state.lib().settings.clone();
-    // Apps made from the runtime need no pake-cli, Node or Rust.
-    if builder::runtime_for(&handle, &app, &settings, OS).is_err() {
-        pake::resolve_cli(&settings)?;
-    }
-    let monogram_file = pake::monogram_path(&state.paths, &id);
+    builder::runtime_for(&handle).map_err(|m| AppError::new("NO_RUNTIME", m))?;
+    let monogram_file = store::monogram_path(&state.paths, &id);
     match monogram.as_deref().and_then(util::base64_decode) {
         Some(png) if png.starts_with(b"\x89PNG") => {
             std::fs::create_dir_all(state.paths.app_work_dir(&id))?;
@@ -235,12 +221,12 @@ pub async fn fetch_site_icon(state: State<'_, AppState>, url: String) -> AppResu
 }
 
 #[tauri::command]
-pub fn cancel_build(handle: AppHandle, id: Option<String>) -> AppResult<()> {
-    builder::cancel(&handle, id.as_deref())
+pub fn cancel_build(handle: AppHandle, id: String) -> AppResult<()> {
+    builder::cancel(&handle, &id)
 }
 
-/// Quit Nativy after the user confirmed it during a build: stop the build
-/// properly (process tree, lock, temp workspaces, saved result), then exit.
+/// Quit Nativy after the user confirmed it with apps waiting: empty the
+/// queue, let the app being made finish, then exit.
 #[tauri::command]
 pub async fn quit_app(handle: AppHandle) -> AppResult<()> {
     handle.state::<AppState>().quitting.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -308,17 +294,17 @@ pub fn reveal_app(state: State<'_, AppState>, id: String) -> AppResult<()> {
     tauri_plugin_opener::reveal_item_in_dir(&target).map_err(|e| AppError::new("IO", e.to_string()))
 }
 
-/// Reveal a folder Nativy manages (output root, data, cache).
+/// Reveal a folder Nativy manages (data, the old build cache).
 #[tauri::command]
 pub fn reveal_path(state: State<'_, AppState>, which: String) -> AppResult<()> {
-    let settings = state.lib().settings.clone();
     let path = match which.as_str() {
-        "output" => settings.output_dir.map(PathBuf::from).unwrap_or_else(|| state.paths.default_output_dir.clone()),
         "data" => state.paths.data_dir.clone(),
         "cache" => state.paths.cargo_target_dir.clone(),
         _ => return Err(AppError::invalid("Unknown folder.")),
     };
-    std::fs::create_dir_all(&path)?;
+    if !path.exists() {
+        return Err(AppError::new("NOT_FOUND", "That folder is gone."));
+    }
     tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|e| AppError::new("IO", e.to_string()))
 }
 
@@ -336,39 +322,10 @@ pub fn read_build_log(state: State<'_, AppState>, id: String) -> AppResult<Strin
 
 #[tauri::command]
 pub fn update_settings(state: State<'_, AppState>, settings: Settings) -> AppResult<Settings> {
-    if let Some(dir) = &settings.output_dir {
-        if !Path::new(dir).is_absolute() {
-            return Err(AppError::invalid("The output folder must be an absolute path."));
-        }
-    }
     let mut lib = state.lib();
     lib.settings = settings;
     store::save(&state.paths, &lib)?;
     Ok(lib.settings.clone())
-}
-
-#[tauri::command]
-pub async fn check_environment(state: State<'_, AppState>) -> AppResult<EnvReport> {
-    let paths = state.paths.clone();
-    let settings = state.lib().settings.clone();
-    tauri::async_runtime::spawn_blocking(move || envcheck::run(&paths, &settings))
-        .await
-        .map_err(|e| AppError::new("UNEXPECTED", e.to_string()))
-}
-
-#[tauri::command]
-pub fn clear_build_lock(state: State<'_, AppState>) -> AppResult<()> {
-    if state.active().is_some() {
-        return Err(AppError::busy());
-    }
-    let lock = state.paths.build_lock();
-    if lock.exists() {
-        if !pake::lock_is_stale(&lock) {
-            return Err(AppError::new("BUSY", "Another pake build is still using the cache."));
-        }
-        std::fs::remove_file(&lock)?;
-    }
-    Ok(())
 }
 
 #[tauri::command]

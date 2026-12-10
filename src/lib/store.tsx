@@ -26,7 +26,7 @@ interface Store {
   buildApp: (id: string) => Promise<void>;
   /** Stop `id`'s build or take it out of the queue; without an id, stop
    *  the running build. */
-  cancelBuild: (id?: string) => Promise<void>;
+  cancelBuild: (id: string) => Promise<void>;
   launchApp: (id: string) => Promise<void>;
   revealApp: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;

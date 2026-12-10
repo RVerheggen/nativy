@@ -41,11 +41,9 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
   const waiting = (a: AppEntry) => snapshot.building?.appId === a.id || snapshot.queue.includes(a.id);
   // Apps made from another runtime than the one this Nativy brings: its
   // version ends in a hash of the runtime's source, so any change counts.
-  const outdated = snapshot.settings.buildWithPakeCli
-    ? []
-    : apps.filter((a) => a.lastBuild?.ok && a.lastBuild.runtime && a.lastBuild.runtimeVersion !== snapshot.runtimeVersion && !waiting(a));
-  // Apps still built with pake-cli that the runtime can make.
-  const movable = apps.filter((a) => !waiting(a) && canMoveToRuntime(a, snapshot.platform.os, snapshot.settings));
+  const outdated = apps.filter((a) => a.lastBuild?.ok && a.lastBuild.runtime && a.lastBuild.runtimeVersion !== snapshot.runtimeVersion && !waiting(a));
+  // Apps built with pake-cli before 0.3.0.
+  const movable = apps.filter((a) => !waiting(a) && canMoveToRuntime(a));
   const updateApps = () => {
     for (const app of [...outdated, ...movable]) void buildApp(app.id).catch(() => {});
   };

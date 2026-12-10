@@ -260,7 +260,6 @@ export function Sidebar({
   collapsed,
   onToggle,
   version,
-  pakeVersion,
 }: {
   current: NavTarget;
   onNavigate: (t: NavTarget) => void;
@@ -271,7 +270,6 @@ export function Sidebar({
   collapsed: boolean;
   onToggle: () => void;
   version: string;
-  pakeVersion: string;
 }) {
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   return (
@@ -320,7 +318,7 @@ export function Sidebar({
         />
         <NavigationItem icon={<Info size={16} aria-hidden />} label="About Nativy" current={current === "about"} onClick={() => onNavigate("about")} />
       </div>
-      <p className="sidebar__version" title={`Nativy ${version}, builds with pake-cli ${pakeVersion}`}>
+      <p className="sidebar__version" title={`Nativy ${version}`}>
         {collapsed ? `v${version.split(" ")[0]}` : `Version ${version}`}
       </p>
     </nav>

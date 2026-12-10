@@ -5,21 +5,20 @@ use crate::models::{AppEntry, AppStatus, BuildFailure, Library};
 use crate::store::{self, Paths};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+/// The app being made: it takes a moment, during which it cannot be
+/// changed or removed and Nativy waits before it quits.
 pub struct ActiveBuild {
     pub app_id: String,
-    pub pid: u32,
     pub started_at: u64,
-    pub cancelled: Arc<AtomicBool>,
 }
 
 pub struct AppState {
     pub paths: Paths,
     pub library: Mutex<Library>,
-    /// At most one build runs at a time: builds share the cargo cache, and
-    /// pake-cli serialises on its lock anyway.
+    /// At most one app is made at a time.
     pub active: Mutex<Option<ActiveBuild>>,
     /// Apps waiting for their turn, in order. Not kept across restarts.
     pub queue: Mutex<VecDeque<String>>,

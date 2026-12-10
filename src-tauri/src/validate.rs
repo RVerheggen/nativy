@@ -3,14 +3,9 @@
 //! surface late or silently. `src/lib/validation.ts` mirrors these rules for
 //! instant feedback in the form; this module is authoritative.
 
-use crate::models::{AppEntry, AppInput, AppOptions, FieldIssue, Severity, SourceKind};
+use crate::models::{AppEntry, AppInput, FieldIssue, Severity, SourceKind};
 use std::path::Path;
 use tauri::Url;
-
-pub const INSTALLER_LANGUAGES: [&str; 20] = [
-    "en-US", "zh-CN", "zh-TW", "ja-JP", "ko-KR", "de-DE", "fr-FR", "es-ES", "it-IT", "nl-NL",
-    "pt-BR", "pt-PT", "ru-RU", "pl-PL", "sv-SE", "da-DK", "nb-NO", "fi-FI", "cs-CZ", "tr-TR",
-];
 
 #[derive(Default)]
 pub struct Issues(pub Vec<FieldIssue>);
@@ -252,43 +247,6 @@ pub fn check_safe_domains(v: &str) -> Option<String> {
     None
 }
 
-fn targets_issue(targets: &str, os: &str, opts: &AppOptions) -> Option<String> {
-    let list: Vec<&str> = targets.split(',').map(str::trim).filter(|t| !t.is_empty()).collect();
-    if list.is_empty() {
-        return None;
-    }
-    match os {
-        "windows" => {
-            if list.len() != 1 || !matches!(list[0], "x64" | "arm64") {
-                return Some("Choose x64 or arm64.".into());
-            }
-            if list[0] == "arm64" && opts.windows_toolchain == "gnu" {
-                return Some("The GNU toolchain only builds x64.".into());
-            }
-            None
-        }
-        "macos" => {
-            if list.len() != 1 || !matches!(list[0], "intel" | "apple" | "universal" | "app" | "dmg") {
-                return Some("Choose one of intel, apple, universal, app or dmg.".into());
-            }
-            None
-        }
-        _ => {
-            let base = |t: &str| t.strip_suffix("-arm64").unwrap_or(t).to_string();
-            if list.iter().any(|t| !matches!(base(t).as_str(), "deb" | "appimage" | "rpm" | "zst")) {
-                return Some("Linux formats are deb, appimage, rpm and zst.".into());
-            }
-            let arm = list.iter().filter(|t| t.ends_with("-arm64")).count();
-            // pake-cli loses the suffix of every arm64 target after the first
-            // (FEATURE_AUDIT §4), so Nativy builds one architecture at a time.
-            if arm > 0 && list.len() > 1 {
-                return Some("Build arm64 packages one format at a time.".into());
-            }
-            None
-        }
-    }
-}
-
 /// Validate a create/update request against the current platform and the
 /// other apps in the library.
 pub fn check_input(input: &AppInput, os: &str, others: &[AppEntry], self_id: Option<&str>) -> Issues {
@@ -307,9 +265,6 @@ pub fn check_input(input: &AppInput, os: &str, others: &[AppEntry], self_id: Opt
                 "name",
                 format!("\"{}\" already uses this name. Apps with the same name would share logins and cookies.", clash.name),
             );
-        }
-        if os == "linux" && linux_package_name(&input.name) != input.name {
-            issues.warn("name", format!("On Linux pake-cli names the app \"{}\".", linux_package_name(&input.name)));
         }
     }
 
@@ -428,19 +383,6 @@ pub fn check_input(input: &AppInput, os: &str, others: &[AppEntry], self_id: Opt
     }
     if (o.camera || o.microphone) && os == "macos" {
         issues.warn("camera", "WebKit grants camera/microphone to every site the app opens once this is on.");
-    }
-
-    if let Some(msg) = targets_issue(&o.targets, os, o) {
-        issues.error("targets", msg);
-    }
-    if !o.windows_toolchain.is_empty() && !matches!(o.windows_toolchain.as_str(), "msvc" | "gnu") {
-        issues.error("windowsToolchain", "Choose msvc or gnu.");
-    }
-    if !INSTALLER_LANGUAGES.contains(&o.installer_language.as_str()) {
-        issues.error("installerLanguage", "Choose a language from the list.");
-    }
-    if o.install && os == "macos" {
-        issues.warn("install", "An existing copy in /Applications is replaced without asking.");
     }
 
     issues

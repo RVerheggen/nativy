@@ -98,7 +98,8 @@ pub fn sign(bundle: &Path, entitlements: &Path, signing: Option<&Path>, log: &mu
         match &identity {
             Some(identity) => {
                 cmd.arg("--sign").arg(&identity.hash).arg("--keychain").arg(&identity.keychain);
-                log(format!("[nativy] Signing as \"{}\" ({}).", crate::macsign::NAME, identity.hash));
+                let made = if identity.created { ", made on this Mac just now" } else { "" };
+                log(format!("[nativy] Signing as \"{}\" ({}{made}).", crate::macsign::NAME, identity.hash));
             }
             None => {
                 cmd.args(["--sign", "-"]);

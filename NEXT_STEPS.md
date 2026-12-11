@@ -1,6 +1,9 @@
 # Where the runtime rewrite stands (handoff, 2026-12-09)
 
-Branch `rewrite-plan`. The plan is `REWRITE_PLAN.md`; its section 13 lists the decisions taken without asking, to confirm with the owner. CI runs on main and PRs only, so start it by hand: `gh workflow run ci.yml --ref rewrite-plan`.
+Work happens on `main` again: the `rewrite-plan` branch was merged and deleted on 2026-12-11, after every phase shipped (0.3.0). CI runs on every push to main and on PRs; for another branch, start it by hand with `gh workflow run ci.yml --ref <branch>`. The plan is `REWRITE_PLAN.md`; its section 13 lists the decisions taken without asking.
+
+## Release 0.3.1 (2026-12-11)
+App icons with a wide transparent border (youtube.com's) are cut down to a 1/16 margin, so they no longer look small. The README and the release page show screenshots; `npm run screenshots` retakes them from the preview's `?showcase` library.
 
 ## Release 0.2.0: published 2026-12-10 (tag v0.2.0 at 9db17b0)
 Version 0.2.0 in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`; `CHANGELOG.md` has the `## 0.2.0 (2026-12-10)` section (release notes checked with `release-notes.sh --check`), including what was not tried on a Mac; the README describes the runtime and its licence. main was fast-forwarded to it, CI passed on all three platforms (macOS after a re-run: GitHub had no runner), the Release workflow built the draft and the owner had it published. `latest.json` serves 0.2.0.

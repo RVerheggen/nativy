@@ -2,7 +2,7 @@
 
 Work happens on `main` again: the `rewrite-plan` branch was merged and deleted on 2026-12-11, after every phase shipped (0.3.0). CI runs on every push to main and on PRs; for another branch, start it by hand with `gh workflow run ci.yml --ref <branch>`. The plan is `REWRITE_PLAN.md`; its section 13 lists the decisions taken without asking.
 
-## Release 0.3.1 (2026-12-11)
+## Release 0.3.1: published 2026-12-11 (tag v0.3.1 at 1055752)
 App icons with a wide transparent border (youtube.com's) are cut down to a 1/16 margin, so they no longer look small. The README and the release page show screenshots; `npm run screenshots` retakes them from the preview's `?showcase` library.
 
 ## Release 0.2.0: published 2026-12-10 (tag v0.2.0 at 9db17b0)

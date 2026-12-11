@@ -94,7 +94,7 @@ fn source() -> &'static Source {
 }
 
 /// Whether `url`'s site is on the Allow list, subdomains included.
-#[cfg(any(target_os = "windows", test))]
+#[cfg(target_os = "windows")]
 fn allowed(url: &str) -> bool {
     allowed_in(source(), url)
 }

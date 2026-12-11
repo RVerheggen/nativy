@@ -1,9 +1,14 @@
 name: CI
 
 on:
+  # Changes to Markdown and docs/ alone build nothing: nothing compiles them
+  # in (the update dialog fetches CHANGELOG.md from GitHub, and the Release
+  # workflow checks the notes itself).
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
   pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
   workflow_dispatch:
 
 concurrency:

@@ -54,6 +54,12 @@ jobs:
       - name: Typecheck and build the frontend
         run: npm run build
 
+      # Nativy's own code fails on warnings everywhere: macOS- and Linux-only
+      # code compiles on those runners alone.
+      - name: Rust lints
+        working-directory: src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test --locked

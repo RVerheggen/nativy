@@ -1,6 +1,6 @@
 # Nativy
 
-**From web to native.** Nativy is a small desktop app that turns websites, and local HTML, into standalone desktop applications for Windows, macOS and Linux.
+**From web to native.** Nativy is a small desktop app that turns websites, and local HTML, into standalone desktop applications for Windows, macOS and Linux. Give a site such as YouTube, Twitch, your web mail or your team's tools its own window, icon and place in the Start menu, Dock or app menu, instead of one more browser tab.
 
 It is built with Tauri 2, Rust, Vite, React and TypeScript. Nativy makes each app from its own runtime, a modified version of [Pake](https://github.com/tw93/Pake)'s, in about a second and without build tools. Until 0.3.0 it could also compile apps with pake-cli; apps built that way offer to move to the runtime.
 

@@ -212,37 +212,50 @@ mod tests {
         assert!(!looks_like_a_list("! Title: empty\n||one.example^\n"));
     }
 
-    /// A publisher that answers twice: the list with an ETag, then 304 when
+    /// A publisher that answers with the list and an ETag, and with 304 when
     /// asked with that ETag. Returns its address and the requests it saw.
+    ///
+    /// It behaves like an ordinary keep-alive server: every request on a
+    /// connection is answered until the client closes it, and each connection
+    /// has its own thread. A filtering proxy on the test machine (AdGuard
+    /// intercepts even localhost) opens connections of its own and reset the
+    /// client's when the server half-closed after one answer.
     fn publisher(list: String) -> (String, std::sync::mpsc::Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            for stream in listener.incoming().take(2) {
-                let mut stream = stream.unwrap();
-                let mut reader = BufReader::new(stream.try_clone().unwrap());
-                let mut head = String::new();
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
-                        break;
-                    }
-                    head.push_str(&line);
-                }
-                let answer = if head.to_ascii_lowercase().contains("if-none-match: \"v1\"") {
-                    "HTTP/1.1 304 Not Modified\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
-                } else {
-                    format!("HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{list}", list.len())
-                };
-                stream.write_all(answer.as_bytes()).unwrap();
-                // Windows resets a connection closed with data unread.
-                let _ = stream.shutdown(std::net::Shutdown::Write);
-                let _ = reader.read_to_end(&mut Vec::new());
-                tx.send(head).unwrap();
+            for stream in listener.incoming().flatten() {
+                let (tx, list) = (tx.clone(), list.clone());
+                std::thread::spawn(move || serve(stream, &list, &tx));
             }
         });
         (address, rx)
+    }
+
+    fn serve(stream: std::net::TcpStream, list: &str, requests: &std::sync::mpsc::Sender<String>) {
+        let Ok(mut writer) = stream.try_clone() else { return };
+        let mut reader = BufReader::new(stream);
+        loop {
+            let mut head = String::new();
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => return,
+                    Ok(_) if line == "\r\n" => break,
+                    Ok(_) => head.push_str(&line),
+                }
+            }
+            let answer = if head.to_ascii_lowercase().contains("if-none-match: \"v1\"") {
+                "HTTP/1.1 304 Not Modified\r\nETag: \"v1\"\r\nContent-Length: 0\r\n\r\n".to_string()
+            } else {
+                format!("HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Length: {}\r\n\r\n{list}", list.len())
+            };
+            if writer.write_all(answer.as_bytes()).and_then(|_| writer.flush()).is_err() {
+                return;
+            }
+            let _ = requests.send(head);
+        }
     }
 
     #[test]

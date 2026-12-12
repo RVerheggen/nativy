@@ -34,6 +34,5 @@ Work happens on `main`. CI runs on every push and pull request on Windows, macOS
 ## Known, not yet fixed
 
 - Three `invoke.rs` tests carried over from Pake fail on this PC only; unmodified Pake fails them here too.
-- `filterlists::tests::lists_download_once_then_only_when_changed` fails about one run in three on this PC (connection reset, os error 10054); it passes in CI.
 - Nativy started from Claude's shell runs in the desktop app's sandbox: AppData and HKCU writes are redirected.
-- AdGuard on this PC rewrites Content-Security-Policy headers and `<meta>` policies to allow inline styles, even on localhost; the e2e page sets its policy from script for that reason.
+- AdGuard on this PC rewrites Content-Security-Policy headers and `<meta>` policies to allow inline styles, even on localhost; the e2e page sets its policy from script for that reason. It also sits between test clients and local test servers: a test server must behave like an ordinary keep-alive server (see `filterlists::tests::publisher`).

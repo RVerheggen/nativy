@@ -6,9 +6,13 @@ Work happens on `main`. CI runs on every push and pull request on Windows, macOS
 
 ## Open
 
-1. **A manual check on a real Mac.** No Mac is available, so macOS rests on CI (a real app made, signed, verified and checked from inside its page). Still to see with eyes: the icon in the Dock and Launchpad, signing as a user meets it, the camera permission kept across an update, Open at sign-in, the three macOS options (title bar in the page's colour, Back and Forward buttons, no Dock icon), the Developer tools menu item, and that a 640-high window gives the page 640 on a display with room (CI's small display gave 602). Ways to get there: a rented cloud Mac by the hour, a friend's Mac, or a CI job that screenshots a made app on the macOS runner.
-2. **Export: share an app with someone else.** Since 0.3.0 a made app can't be handed on. The formats are the owner's decision; the options are written up in REWRITE_PLAN.md §5 "Export (later)" and below.
-   - A settings file (`.nativy`) that another Nativy imports and makes: tiny, the same on every platform, no unsigned program to pass around; the receiver needs Nativy.
+1. **A manual check on a real Mac.** No Mac is available, so macOS rests on CI. The **Mac screenshots** workflow (run by hand, 2026-12-12, macOS 26.7) made two apps on the runner and showed them working: the icons in the Dock and Finder are right, signing as "Nativy Local App Signing" works, the window opens, the macOS menus and the Developer tools item are there, and the page-coloured title bar and the Back and Forward buttons work. Launchpad is gone in macOS 26. Two things left from it:
+   - A 640-high window gives the page only 602 with the normal title bar, even on a display with room; with the page-coloured title bar it gives 637. The window's height seems to include the title bar. Check against Pake and decide whether Nativy should add it.
+   - `spctl` rejects both apps, as expected for an app signed only on that Mac. Apps made on a Mac open there; a `.app` handed to someone else would be blocked.
+   Still to see on a real Mac: signing as a user meets it (the keychain prompt), the camera permission kept across an update, Open at sign-in, and no Dock icon.
+2. **Export: share an app with someone else.** The settings file is done (unreleased): **Export settings…** writes a website app's `.nativy` file, and **Import…** opens the editor filled in from one (`appfile.rs`). Tested in the preview and in a dev build on Windows. Left open, the owner's call:
+   - Exporting apps made from local files (the file would have to carry the pages).
+   - Opening a `.nativy` file by double-clicking it (a file association in the installers).
    - A portable app: a zip of the program and its `nativy` folder on Windows and Linux, a `.dmg` (made with `hdiutil`) on macOS. Runs without Nativy, but it is unsigned: SmartScreen and Gatekeeper warn the receiver.
    - A self-installing program on Windows: the app installs itself (Start menu, uninstall entry) on first run.
    Nativy can only export for its own platform: it carries that platform's runtime alone.

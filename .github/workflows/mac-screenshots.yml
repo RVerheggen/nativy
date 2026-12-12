@@ -1,0 +1,66 @@
+# Screenshots of apps made from the runtime on a real Mac (the manual Mac
+# check in NEXT_STEPS.md). Started by hand only: Actions > Mac screenshots >
+# Run workflow. The pictures are the run's "mac-screenshots" artifact.
+name: Mac screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri
+            runtime/src-tauri
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build the frontend and the runtime
+        run: |
+          npm run build
+          npm run runtime:build
+
+      # Installs Tasks and Whiteboard in ~/Applications, as Nativy makes
+      # apps: copied runtime, icon, settings, signed with a certificate made
+      # on this Mac.
+      - name: Make two apps
+        working-directory: src-tauri
+        env:
+          NATIVY_RUNTIME: ${{ github.workspace }}/src-tauri/resources/runtime/nativy-runtime
+        run: cargo test --locked --lib runtimeapp::tests::mac_screenshot_apps -- --exact --ignored --nocapture
+
+      - name: How macOS sees their signatures
+        run: |
+          for app in ~/Applications/Tasks.app ~/Applications/Whiteboard.app; do
+            echo "== $app"
+            codesign -dv --verbose=2 "$app" 2>&1 | grep -E "^(Identifier|Authority|Signature|TeamIdentifier)" || true
+            spctl -a -vv "$app" 2>&1 || true
+          done
+
+      - name: Screenshots
+        run: bash .github/scripts/mac-screenshots.sh
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-screenshots
+          path: screenshots/
+          if-no-files-found: warn
+          retention-days: 14

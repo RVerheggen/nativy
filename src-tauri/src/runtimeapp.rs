@@ -1416,6 +1416,56 @@ mod tests {
         println!("{out}");
     }
 
+    /// Two apps installed in `~/Applications` as Nativy makes them, signed
+    /// with a certificate made on this Mac, for the Mac screenshots workflow
+    /// (`.github/workflows/mac-screenshots.yml`): "Tasks" plain, and
+    /// "Whiteboard" with the page-coloured title bar, Back and Forward buttons and
+    /// developer tools. Each opens a local page that shows its own size.
+    /// Needs `NATIVY_RUNTIME`; leaves the apps installed.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "part of the Mac screenshots workflow"]
+    fn mac_screenshot_apps() {
+        let runtime = runtime_binary(None).expect("set NATIVY_RUNTIME to a built nativy-runtime");
+        let home = PathBuf::from(std::env::var("HOME").expect("HOME"));
+        let work = std::env::temp_dir().join("nativy-mac-screenshots");
+        let places = Places::macos(&home, Some(work.join("signing")));
+        let apps = [
+            ("Tasks", "#16a34a", "#ffffff", r#"<path d="M20 33l8 8 16-17"/>"#, false),
+            ("Whiteboard", "#0d9488", "#ccfbf1", r#"<path d="M17 40c5-9 9-13 13-7s8 3 17-9"/>"#, true),
+        ];
+        for (i, (name, fill, page, glyph, extras)) in apps.into_iter().enumerate() {
+            let dir = work.join(name);
+            std::fs::create_dir_all(dir.join("site")).unwrap();
+            let icon = dir.join("icon.svg");
+            std::fs::write(&icon, format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="4" y="4" width="56" height="56" rx="15" fill="{fill}"/><g fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">{glyph}</g></svg>"##)).unwrap();
+            std::fs::write(
+                dir.join("site").join("index.html"),
+                format!(
+                    r#"<!doctype html><meta charset="utf-8"><title>{name}</title>
+<style>html{{background:{page};font:28px -apple-system,sans-serif;color:#1c1917}}body{{margin:40px}}a{{color:{fill}}}</style>
+<h1>{name}</h1><p id="size"></p><p><a href="second.html">Go to the second page</a> (for Back and Forward)</p>
+<script>const s=()=>document.getElementById("size").textContent=`The page is ${{innerWidth}} x ${{innerHeight}} (asked for 900 x 640)`;s();addEventListener("resize",s)</script>"#
+                ),
+            )
+            .unwrap();
+            std::fs::write(dir.join("site").join("second.html"), format!(r#"<!doctype html><meta charset="utf-8"><title>{name}: second page</title><style>html{{background:{page};font:28px -apple-system,sans-serif}}body{{margin:40px}}</style><h1>Second page</h1><p>Use Back in the title bar.</p>"#)).unwrap();
+            let mut a = app();
+            a.name = name.into();
+            a.identifier = format!("app.nativy.screenshots.{}", name.to_lowercase());
+            a.id = format!("shot{i}00000000000");
+            a.source = SourceKind::Local;
+            a.url = dir.join("site").to_string_lossy().into_owned();
+            a.options.width = 900;
+            a.options.height = 640;
+            a.options.title_bar_follows_page = extras;
+            a.options.navigation_buttons = extras;
+            a.options.devtools = extras;
+            let made = create(&a, &runtime, Some(&icon), &places, |line| println!("{line}")).unwrap();
+            println!("made {}", made.path);
+        }
+    }
+
     /// Removes what `e2e_runtime_app` made: folder, shortcut, uninstall entry.
     #[test]
     #[ignore = "part of scripts/e2e-runtime.mjs"]

@@ -14,7 +14,7 @@ Work happens on `main`. CI runs on every push and pull request on Windows, macOS
    - A portable app: a zip of the program and its `nativy` folder on Windows and Linux, a `.dmg` (made with `hdiutil`) on macOS. Runs without Nativy, but it is unsigned: SmartScreen and Gatekeeper warn the receiver.
    - A self-installing program on Windows: the app installs itself (Start menu, uninstall entry) on first run.
    Nativy can only export for its own platform: it carries that platform's runtime alone.
-3. **Extensions, two leftovers.** An e2e check on macOS needs a macOS 15.4 or later CI runner. Pake's extension settings page (`pake-settings.html`) was not carried over.
+3. **Extensions, one leftover.** Pake's extension settings page (`pake-settings.html`) was not carried over. (The e2e check runs an added extension on macOS too since 2026-12-12: CI's runner is macOS 26.)
 4. **Old pake-cli copies.** Remove… on an app's page has not been tried on a real install (none on this PC). Not found at all: an MSI installed to a folder the user picked, and AppImages.
 5. **Keep up with Pake.** Merge each new Pake release soon, as [runtime/UPSTREAM.md](runtime/UPSTREAM.md) describes, and record changed behaviour in FEATURE_AUDIT.md §13.
 

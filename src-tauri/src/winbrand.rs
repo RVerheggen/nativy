@@ -271,7 +271,9 @@ pub fn version_info(text: &VersionText) -> Vec<u8> {
 }
 
 #[cfg(windows)]
-pub use windows_impl::{create_shortcut, register_uninstall, remove_login_item, remove_shortcut, set_login_item, unregister_uninstall, write_resources};
+pub use windows_impl::{
+    create_shortcut, refresh_icons, register_uninstall, remove_login_item, remove_shortcut, set_login_item, unregister_uninstall, write_resources,
+};
 
 #[cfg(windows)]
 mod windows_impl {
@@ -295,7 +297,9 @@ mod windows_impl {
         REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ,
     };
     use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
-    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::Win32::UI::Shell::{
+        IShellLinkW, SHChangeNotify, ShellLink, SHCNE_ASSOCCHANGED, SHCNE_UPDATEITEM, SHCNF_FLUSHNOWAIT, SHCNF_IDLIST, SHCNF_PATHW,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{RT_GROUP_ICON, RT_ICON, RT_VERSION};
 
     fn wide(path: &Path) -> Vec<u16> {
@@ -518,6 +522,21 @@ mod windows_impl {
 
     pub fn remove_shortcut(lnk: &Path) {
         let _ = std::fs::remove_file(lnk);
+    }
+
+    /// Tell Explorer that these files changed, and that icons should be
+    /// read again. A remade app keeps its exe and shortcut paths, and
+    /// Explorer caches icons by path: without this, the Start menu and the
+    /// taskbar (which shows the shortcut's icon for the app's windows) keep
+    /// the old icon until the cache is rebuilt.
+    pub fn refresh_icons(paths: &[&Path]) {
+        for path in paths {
+            let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+            // SAFETY: `wide` is a NUL-terminated path that outlives the call.
+            unsafe { SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, Some(wide.as_ptr() as *const c_void), None) };
+        }
+        // SAFETY: this event takes no items.
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, None, None) };
     }
 
     const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\";

@@ -2,6 +2,11 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Fixed
+- On Windows, a rebuilt app's new icon now shows in the Start menu and on the taskbar straight away. Windows kept showing the icon it had cached for the app (such as the small YouTube icon fixed in 0.3.1) until it rebuilt its icon cache.
+
 ## 0.3.1 (2026-12-11)
 
 ### Fixed

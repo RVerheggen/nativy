@@ -653,6 +653,7 @@ fn create_windows(
             crate::winbrand::remove_shortcut(&old);
         }
         crate::winbrand::create_shortcut(&shortcut, &exe, &app.identifier, &app.name)?;
+        crate::winbrand::refresh_icons(&[&exe, &shortcut]);
         log(format!("[nativy] Start menu: {}", shortcut.display()));
         let size_kb = (size_bytes / 1024) as u32;
         crate::winbrand::register_uninstall(

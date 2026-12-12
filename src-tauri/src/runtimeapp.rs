@@ -1461,6 +1461,8 @@ mod tests {
             a.options.title_bar_follows_page = extras;
             a.options.navigation_buttons = extras;
             a.options.devtools = extras;
+            // Tasks also gets the menu bar icon.
+            a.options.show_system_tray = !extras;
             let made = create(&a, &runtime, Some(&icon), &places, |line| println!("{line}")).unwrap();
             println!("made {}", made.path);
         }

@@ -2,6 +2,9 @@
 
 Work happens on `main` again: the `rewrite-plan` branch was merged and deleted on 2026-12-11, after every phase shipped (0.3.0). CI runs on every push to main and on PRs; for another branch, start it by hand with `gh workflow run ci.yml --ref <branch>`. The plan is `REWRITE_PLAN.md`; its section 13 lists the decisions taken without asking.
 
+## Release 0.3.2: published 2026-12-12 (tag v0.3.2 at e685d2b)
+On Windows, making an app now tells Explorer its exe and shortcut changed (SHCNE_UPDATEITEM, then SHCNE_ASSOCCHANGED), so a new icon shows at once instead of the cached one; confirmed on the owner's YouTube app. CI now lints Nativy's own Rust on all three platforms with -D warnings and skips Markdown/docs-only changes. Release pages carry no screenshot any more (owner's choice); the README keeps them.
+
 ## Release 0.3.1: published 2026-12-11 (tag v0.3.1 at 1055752)
 App icons with a wide transparent border (youtube.com's) are cut down to a 1/16 margin, so they no longer look small. The README and the release page show screenshots; `npm run screenshots` retakes them from the preview's `?showcase` library.
 

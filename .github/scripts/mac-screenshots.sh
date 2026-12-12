@@ -42,10 +42,12 @@ function run([x, y, button]) {
 }
 JS
 }
-icon=$(osascript -e 'tell application "System Events" to tell process "Tasks" to tell menu bar item 1 of menu bar 2 to get (item 1 of position) + (item 1 of size) div 2 & (item 2 of position) + (item 2 of size) div 2' 2>/dev/null | tr -d ' ')
-echo "menu bar icon at: ${icon:-not found}"
-if [ -n "$icon" ]; then
-  x=${icon%,*}; y=${icon#*,}
+item='menu bar item 1 of menu bar 2 of process "Tasks"'
+pos=$(osascript -e "tell application \"System Events\" to get position of $item" 2>&1 | tr -d ' ')
+size=$(osascript -e "tell application \"System Events\" to get size of $item" 2>&1 | tr -d ' ')
+echo "menu bar icon: position $pos, size $size"
+if [[ "$pos" =~ ^[0-9]+,[0-9]+$ && "$size" =~ ^[0-9]+,[0-9]+$ ]]; then
+  x=$(( ${pos%,*} + ${size%,*} / 2 )); y=$(( ${pos#*,} + ${size#*,} / 2 ))
   # A left click hides the window, a second one shows it again.
   click "$x" "$y" left; shot 01c-menu-bar-icon-left-click 2
   click "$x" "$y" left; shot 01d-menu-bar-icon-second-left-click 2

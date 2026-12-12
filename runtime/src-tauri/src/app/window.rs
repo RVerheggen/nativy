@@ -42,6 +42,21 @@ use tauri::TitleBarStyle;
 /// Logical points kept free above a fitted window for its title bar.
 const TITLE_BAR_ALLOWANCE: f64 = 40.0;
 
+/// The height of a normal macOS title bar, in points, as AppKit lays it out
+/// (28 before macOS 26). Off the main thread, 28.
+#[cfg(target_os = "macos")]
+fn visible_title_bar_height() -> f64 {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSWindow, NSWindowStyleMask};
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    let Some(mtm) = MainThreadMarker::new() else {
+        return 28.0;
+    };
+    let content = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(400.0, 400.0));
+    let frame = NSWindow::frameRectForContentRect_styleMask(content, NSWindowStyleMask::Titled, mtm);
+    (frame.size.height - content.size.height).clamp(0.0, 100.0)
+}
+
 /// Where the main window's last title bar color is remembered on macOS.
 #[cfg(target_os = "macos")]
 pub const TITLE_BAR_COLOR_FILE: &str = "title-bar-color.txt";
@@ -1142,7 +1157,19 @@ fn build_window(
         work_area.map(|(width, height)| (width / scale_factor, height / scale_factor)),
         TITLE_BAR_ALLOWANCE,
     );
-    window_builder = window_builder.inner_size(width, height);
+    // Nativy: Tauri's normal macOS title bar (`TitleBarStyle::Visible`) turns
+    // on `FullSizeContentView` (tauri#3914), so the size covers the title bar
+    // as well and the page below it got that much less than the configured
+    // height (FEATURE_AUDIT 13.4). Ask for the title bar on top.
+    #[cfg(target_os = "macos")]
+    let title_bar = if !is_main_popover && !window_config.hide_title_bar && !window_config.title_bar_follows_page() {
+        visible_title_bar_height()
+    } else {
+        0.0
+    };
+    #[cfg(not(target_os = "macos"))]
+    let title_bar = 0.0;
+    window_builder = window_builder.inner_size(width, height + title_bar);
 
     window_builder = window_builder
         .always_on_top(window_config.always_on_top)
@@ -1163,7 +1190,7 @@ fn build_window(
     // configured size, so setting only a minimum width also fixed the height.
     if window_config.min_width > 0.0 || window_config.min_height > 0.0 {
         window_builder = window_builder
-            .min_inner_size(window_config.min_width.max(0.0), window_config.min_height.max(0.0));
+            .min_inner_size(window_config.min_width.max(0.0), window_config.min_height.max(0.0) + title_bar);
     }
 
     // Tauri's drag-drop handler takes file drops before the page and breaks

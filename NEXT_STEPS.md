@@ -1,76 +1,37 @@
-# Where the runtime rewrite stands (handoff, 2026-12-09)
+# Nativy: where things stand (2026-12-12)
 
-Work happens on `main` again: the `rewrite-plan` branch was merged and deleted on 2026-12-11, after every phase shipped (0.3.0). CI runs on every push to main and on PRs; for another branch, start it by hand with `gh workflow run ci.yml --ref <branch>`. The plan is `REWRITE_PLAN.md`; its section 13 lists the decisions taken without asking.
+The latest release is **0.3.2**. Every phase of [REWRITE_PLAN.md](REWRITE_PLAN.md) has shipped: apps are made from Nativy's own runtime (`runtime/`, from Pake V3.22.0, Pake's latest release as of 2026-12-12) in about a second, and pake-cli is gone since 0.3.0. What changed and when is in [CHANGELOG.md](CHANGELOG.md) and the git history; the decisions taken along the way are in REWRITE_PLAN.md §13.
 
-## Release 0.3.2: published 2026-12-12 (tag v0.3.2 at e685d2b)
-On Windows, making an app now tells Explorer its exe and shortcut changed (SHCNE_UPDATEITEM, then SHCNE_ASSOCCHANGED), so a new icon shows at once instead of the cached one; confirmed on the owner's YouTube app. CI now lints Nativy's own Rust on all three platforms with -D warnings and skips Markdown/docs-only changes. Release pages carry no screenshot any more (owner's choice); the README keeps them.
+Work happens on `main`. CI runs on every push and pull request on Windows, macOS and Linux, and skips changes to Markdown files and `docs/` alone. Releases follow the README's "Releases and updates"; don't push to `main` while the Release workflow runs.
 
-## Release 0.3.1: published 2026-12-11 (tag v0.3.1 at 1055752)
-App icons with a wide transparent border (youtube.com's) are cut down to a 1/16 margin, so they no longer look small. The README and the release page show screenshots; `npm run screenshots` retakes them from the preview's `?showcase` library.
+## Open
 
-## Release 0.2.0: published 2026-12-10 (tag v0.2.0 at 9db17b0)
-Version 0.2.0 in `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`; `CHANGELOG.md` has the `## 0.2.0 (2026-12-10)` section (release notes checked with `release-notes.sh --check`), including what was not tried on a Mac; the README describes the runtime and its licence. main was fast-forwarded to it, CI passed on all three platforms (macOS after a re-run: GitHub had no runner), the Release workflow built the draft and the owner had it published. `latest.json` serves 0.2.0.
+1. **A manual check on a real Mac.** No Mac is available, so macOS rests on CI (a real app made, signed, verified and checked from inside its page). Still to see with eyes: the icon in the Dock and Launchpad, signing as a user meets it, the camera permission kept across an update, Open at sign-in, the three macOS options (title bar in the page's colour, Back and Forward buttons, no Dock icon), the Developer tools menu item, and that a 640-high window gives the page 640 on a display with room (CI's small display gave 602). Ways to get there: a rented cloud Mac by the hour, a friend's Mac, or a CI job that screenshots a made app on the macOS runner.
+2. **Export: share an app with someone else.** Since 0.3.0 a made app can't be handed on. The formats are the owner's decision; the options are written up in REWRITE_PLAN.md §5 "Export (later)" and below.
+   - A settings file (`.nativy`) that another Nativy imports and makes: tiny, the same on every platform, no unsigned program to pass around; the receiver needs Nativy.
+   - A portable app: a zip of the program and its `nativy` folder on Windows and Linux, a `.dmg` (made with `hdiutil`) on macOS. Runs without Nativy, but it is unsigned: SmartScreen and Gatekeeper warn the receiver.
+   - A self-installing program on Windows: the app installs itself (Start menu, uninstall entry) on first run.
+   Nativy can only export for its own platform: it carries that platform's runtime alone.
+3. **Extensions, two leftovers.** An e2e check on macOS needs a macOS 15.4 or later CI runner. Pake's extension settings page (`pake-settings.html`) was not carried over.
+4. **Old pake-cli copies.** Remove… on an app's page has not been tried on a real install (none on this PC). Not found at all: an MSI installed to a folder the user picked, and AppImages.
+5. **Keep up with Pake.** Merge each new Pake release soon, as [runtime/UPSTREAM.md](runtime/UPSTREAM.md) describes, and record changed behaviour in FEATURE_AUDIT.md §13.
 
-## Release 0.3.0: published 2026-12-11 (tag v0.3.0 at b9ec0db)
-main was fast-forwarded to it, CI passed on all three platforms, the Release workflow built the draft and the owner had it published. `latest.json` serves 0.3.0. Every phase of REWRITE_PLAN.md is done; what is left is the manual Mac check (no Mac available) and the plan's later items (Export, §5).
+## Decided
 
-## Phase 7: removing pake-cli (done, released in 0.3.0)
-Owner's answers: **WebAssembly** stays, through the runtime (its `enable_wasm` switch starts WebView2 with SharedArrayBuffer on, so no headers are needed; Windows only, as before). **Debug build** becomes a per-app **Developer tools** option in the runtime. The other **Packaging** options (Format, Installer language, Install into /Applications, Universal binary, Make installer packages, Toolchain) go; Version stays. A shareable installer is the later Export feature (REWRITE_PLAN.md §5).
-**Built 2026-12-10** (pushed to `rewrite-plan` after the 0.2.0 release): `pake.rs`, `envcheck.rs` and `e2e.rs` are gone, and so are the pake-cli settings, the build tools check, cancelling a running build (making takes a second; a queued app can still be taken out) and the packaging options. Old libraries load: unknown settings are ignored, and `debug` reads as `devtools`. Apps built with pake-cli still offer Move to the new runtime, and Settings > Storage offers to remove the cargo cache pake-cli left while it is there. The editor no longer claims Pake's site styles hide ads (they don't since phase 6's finding). The e2e now checks SharedArrayBuffer on Windows (`NATIVY_E2E_WASM`); it passed here, 18 of 18. Developer tools are not checked automatically (a page cannot see them).
-CI passed on the branch and on main; released in 0.3.0.
-Local only: `filterlists::tests::lists_download_once_then_only_when_changed` fails about one run in three on this PC (connection reset, os error 10054, like the three `invoke.rs` tests); it passes in CI.
+- **No cookie import from the browser** (owner, 2026-12-12). Reading a browser's cookie store is blocked by Chrome's app-bound encryption and looks like malware to antivirus software; importing a cookies file the user exports is possible but more work and less safe than signing in once inside the app, which keeps the sign-in. Revisit only if users ask, as a file import with a clear warning.
+- **Release pages carry no screenshot** (owner, 2026-12-12); the README has them (`npm run screenshots`).
+- **Extensions:** unpacked folders only.
+- **Move to the new runtime** can't be dismissed while an app is still built with pake-cli.
 
-## Done
-- **Phases 0 and 1** (pushed): Windows apps are made from the runtime in about a second.
-- **Phase 2** (pushed): custom CSS at document start, saved state yielding to changed settings, logical window size, shortcut problems on the app's page, Pake V3.22.0 merged, local-file apps (pages copied into `nativy/site`).
-- **The e2e check** (`scripts/e2e-runtime.mjs`) no longer uses a DevTools port: each test page runs its checks and posts them to the test server. It runs in CI on all three platforms (`/etc/hosts` entries on macOS and Linux, `xvfb-run` on Linux). 12 checks pass locally on Windows; the blocking checks added since have run in CI only.
+## Working here
 
-## Phase 3: macOS and Linux creation (CI passes on all three; one manual Mac check left)
-- `runtimeapp::Places` per platform, `macapp.rs` (Info.plist, entitlements, codesign with `macsign`, Launch Services), `linuxapp.rs` (`.desktop` entry), `appicons.rs` (PNG sizes and ICNS).
-- **Linux, CI run 48193310483:** "Make a real app from the runtime" passed. The e2e passed 10 of 12 checks; the two failures were the test's (a 0 x 0 window size at load under xvfb, and `tauri://localhost` without a slash), fixed in `11a3dc1`, not yet rerun.
-- **macOS and Windows:** that run was still going at the time of writing.
-- Start-up errors now show a dialog on macOS (osascript) and Linux (zenity or kdialog).
-- The release workflow checks with `lipo` that the macOS build bundles a universal runtime.
-- Still to do: **one manual check on a real Mac** (icon, signing, camera permission kept across an update, Launchpad, the three macOS options (page-coloured title bar, Back and Forward, no Dock icon), Open at sign-in, and that a 640-high window gives the page 640 on a display with room: CI's small display gave 602, which fits a work area the runtime saw as about 35 px shorter than `screen.availHeight`).
-
-## Phase 4: content blocking (CI passes on all three)
-- Options: Block ads, Block trackers, Hide cookie notices, Block ads on Chinese sites (advanced), and "Don't block on these sites". Runtime apps only.
-- `filterlists.rs` keeps `<Nativy data>/filters/<group>.txt.gz` fresh: first download when an app blocks, then a check at most daily (when such an app is made or Nativy starts), with ETag / Last-Modified. A failed list keeps its copy.
-- The runtime reads the cache (`content_blocking_lists`) and falls back to its built-in lists; the Allow list (`content_blocking_allow`) becomes `$document` exceptions, and Windows skips those sites explicitly.
-- Windows element hiding now uses an adopted stylesheet, so a strict CSP no longer blocks it.
-- The e2e web app blocks with a test list in a temporary cache: an ad script blocked, a control script loaded, an element hidden.
-- Still to do: read the e2e on all three platforms in CI. The notes on what is not blocked are in the option help (§6 "Be honest in the UI").
-
-## Phase 5: Nativy UI (started)
-- **Update apps:** each runtime app records the runtime version (`runtimeapp::RUNTIME_VERSION`, from the runtime's Cargo.toml) in its build record and `app.json`; the Applications page offers to remake apps made from another version. Checked in the browser preview with the mock backend.
-- **Sign-ins carry over** from a pake-cli app's profile on its first make from the runtime (`appdata::carry_over_profile`; a copy, without caches).
-- **Move to the new runtime (§9, built 2026-12-10, default design):** apps last built with pake-cli that the runtime can make (`canMoveToRuntime` in `types.ts`) get an offer on the Applications page (one banner, merged with Update apps when both apply) and on their own page. Moving is a rebuild: sign-ins carry over, and the page then offers to remove the old copy. Apps building or queued are left out of the banner.
-- Settings (built 2026-12-10, default design): an "Apps" section (site icons, notify) and one "pake-cli (legacy)" section with the switch on top; with it off, the output folder, pake-cli source, mirrors, build tools check and build cache fold away behind "Show pake-cli settings", and the check runs only once they are shown. Hints now say "Check the build tools under pake-cli in Settings".
-
-## Next
-1. **CI run 48199848391 (`9ac9568`) passed on all three platforms:** a real app made, renamed and removed (signed and verified on macOS), and all 14 e2e checks, blocking included.
-2. **Old pake-cli copies: built 2026-12-10** (`src-tauri/src/oldcopies.rs`; §13 items 19 and 25). An app made from the runtime lists, on its page, the copies its pake-cli builds installed, each only when the app's identifier is inside its program (Tauri keeps it as plain text; checked against a real pake-cli `Twitch.exe` here). Windows reads the Uninstall entries (HKCU, HKLM 64- and 32-bit) with publisher `nativy` or the app's name; an MSI's folder is not recorded, so it is looked for in `Program Files\<name>` (what pake-cli's MSI uses: `pake-<name>.exe`). macOS reads the `CFBundleIdentifier` of bundles in `/Applications` and `~/Applications`; Linux asks dpkg and rpm about `pake-<name>` and `<name>`. **Remove…** confirms, then runs `msiexec /x {code} /qb`, or the NSIS uninstaller with `/S _?=<folder>` through the shell (so it gets an admin prompt when needed), or moves the bundle to the Trash; Linux shows `sudo apt remove` / `sudo dnf remove` with a copy button. Tests cover the finding with fake installs, and read the real Windows list. **Not tried for real:** no pake-cli copy is installed on this PC, and the macOS code is compiled only in CI. Not found: an MSI installed to a folder the user picked, AppImages.
-3. **The runtime version is derived automatically: built 2026-12-10** (§13 item 18). `src-tauri/build.rs` hashes every file under `runtime/` but `target`, `gen`, `*.md` and `LICENSE` (carriage returns dropped) and sets `NATIVY_RUNTIME_VERSION`, e.g. `0.1.0+bf5f7bf7`; **Update apps** offers any app whose recorded version differs. Cargo watches the runtime's source but not its build output, so a runtime build does not recompile Nativy. Apps made before record `0.1.0` and are offered one remake. **Also fixed:** `app_problems` (phase 2) and the two old-copy commands were never granted to the window, so Tauri refused them and the problems card never showed in the real app; a test now checks every command is in `build.rs` and `capabilities/main.json`.
-4. **Also phase 5, from the owner's answers:** ~~convert SVG, WebP, JPEG and ICNS icons~~ **built 2026-12-10** (`appicons::decode`, used for the Windows exe icon and the macOS and Linux icons; `image` for JPEG and WebP, `resvg` without text for SVG, ICNS read by hand for its PNG images; checked on the branding SVGs and the runtime's real `icon.icns`; an ICNS with only Apple's old bitmap formats is refused with a hint to use a PNG); ~~a one-line hint under the custom CSS editor that `@import` rules may be blocked by a site's policy (item 13)~~ **built 2026-12-10**, with the notes that still said Nativy blocks no ads (editor and app page) corrected for apps made from the runtime; and ~~show the window before the page loads (item 14)~~ **built 2026-12-10**: the owner chose to show it at once, in the colour the page had last time, and on a first start to follow the system theme (dark grey `18,18,18` or white). `page_background.js` reports the page's background a second after load and on a scheme change (`set_page_background` saves `page-background.txt`, main window only); `window.rs` opens in it; `lib.rs` shows the main window right after it is built instead of on page load (Pake's way stays for pake-cli builds, tray popovers and Start in tray). Two new e2e checks: the window is visible while a slow script still holds the page, and the page's colour is remembered. Measured on this PC with twitch.tv (launch until the main window is visible, 3 runs each): 0.34–0.36 s against 0.8–1.5 s for the runtime before; the local e2e passes (16 checks).
-5. **The progress step: built 2026-12-10, the design taken as a default (owner to confirm, see the questions below).** For an app made from the runtime, the Build card lists what was done instead of showing the log: Icon, Address, Pages, Start menu / Installed / Menu entry, Signing, Sign-ins, App (file and size), or Not made, each with a green, amber or red mark. `src/lib/buildSteps.ts` reads them from Nativy's own `[nativy] <Topic>:` lines (live while making, and from the stored log afterwards, older builds too); the log is behind "Show full log". pake-cli builds keep their log. A Rust test (`the_build_steps_read_lines_that_are_written`) checks each topic is still written. The mock backend now makes runtime apps too (a URL with "fail" fails).
-6. The manual Mac check (above).
-7. **Phase 6, Open at sign-in: built 2026-12-10** (option `launchAtLogin`, Behaviour group; runtime apps only). Nativy writes the login item when it makes the app (`loginitem.rs`: the runtime's LaunchAgent and autostart forms byte for byte, a test holds them to `runtime/src-tauri/src/app/autostart.rs`; the Run value on Windows via `winbrand::set_login_item`), so a remade or renamed app is right before its next start; the app keeps it in step at each start. Turned off or the app removed (also from Windows' own Apps settings): the item goes. Checked on Windows with an ignored test that sets and removes a real Run value. Phase 6 is built apart from the checks noted below.
-10. **Phase 6, extensions: built 2026-12-10; the owner keeps unpacked folders only.** The e2e now gives the Windows test app an unpacked extension whose content script marks the page, and checks the mark (passes locally, 17 checks). Option `extensions` (unpacked folders; Windows and macOS 15.4+). **Add extension…** reads the folder's manifest (`extensions.rs`: name, version, the sites it reaches from host permissions, MV2 site permissions and content-script matches, and its permissions in plain words) and asks before adding; the app grants all of it. Making the app copies each folder into `nativy/extensions/<folder>` (stale ones removed, `.git` left out), which the runtime loads; a folder gone or without a manifest is skipped with a warning step. Not done: Pake's settings carry-over page (`pake-settings.html`), and an e2e check on macOS (needs macOS 15.4 or later on CI).
-9. **Phase 6, macOS extras: built 2026-12-10, not checked on a Mac.** Options *Title bar in the page's colour* (`transparent_title_bar`; off under the hidden title bar), *Back and Forward buttons* (`navigation_buttons`) and *No Dock icon* (`hide_dock_icon`, only with the menu bar icon on). Nativy writes them for macOS only; a test holds each key to the runtime's config. Add them to the manual Mac check.
-8. **Phase 6, site-style toggle: dropped (2026-12-10), nothing to toggle.** `site_styles` only switches `style.js`'s "content" tweaks, and no site has any left: each remaining entry (ChatGPT, Grok, Gemini, Notion, Excalidraw, YouTube, Xiaohongshu) is an "immersive" spacing fix for macOS's hidden title bar, which the setting does not touch and which those layouts need. The runtime also forces it on unless extensions run. Revisit only if content tweaks come back from Pake.
-
-## Questions for the owner (deferred)
-- REWRITE_PLAN.md §13: every decision so far was put to the owner and answered; none is open but item 5 (export formats) and item 11 (local test failures, nothing to decide).
-
-## Owner's answers, 2026-12-10
-- The build step list, folded pake-cli settings, and a Move to the new runtime offer that cannot be dismissed: keep as built.
-- Extensions: unpacked folders only for now.
-- Try an extension in a made app on this PC: yes (an e2e check, Windows).
-- Manual Mac check: **no Mac available.** Rely on CI for macOS and name the parts not tried on a Mac in the 0.2.0 release notes (icon and signing seen by a user, camera permission across an update, Launchpad, window height on a normal display, the three macOS options, Open at sign-in).
-
-The e2e script opens app windows, which take focus: **ask the owner before running it locally.**
+- **Ask the owner before opening windows:** the e2e (`scripts/e2e-runtime.mjs`) and launching apps take focus.
+- **Checks:** `npm run typecheck`; in `src-tauri`, `cargo clippy --no-default-features --all-targets -- -D warnings` and `cargo test --no-default-features` (MSRV 1.80); in `runtime/src-tauri`, `cargo clippy --all-targets -- -D warnings`.
+- **Browser preview:** `npm run dev` with the mock backend (`?empty`, `?reset`, `?update`, `?showcase`).
 
 ## Known, not yet fixed
-- Three `invoke.rs` tests carried over from Pake fail on this PC only. Unmodified Pake fails them here too.
+
+- Three `invoke.rs` tests carried over from Pake fail on this PC only; unmodified Pake fails them here too.
+- `filterlists::tests::lists_download_once_then_only_when_changed` fails about one run in three on this PC (connection reset, os error 10054); it passes in CI.
 - Nativy started from Claude's shell runs in the desktop app's sandbox: AppData and HKCU writes are redirected.
-- AdGuard on this PC rewrites Content-Security-Policy headers and `<meta>` policies to allow inline styles, even on localhost. The e2e page sets its policy from script for that reason.
+- AdGuard on this PC rewrites Content-Security-Policy headers and `<meta>` policies to allow inline styles, even on localhost; the e2e page sets its policy from script for that reason.

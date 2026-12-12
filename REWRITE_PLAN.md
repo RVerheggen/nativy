@@ -352,7 +352,7 @@ Work went on with the recommended answer for each question below. Each can still
 2. **Where apps are installed:** per user by default, as in section 5, or let the user pick a folder. **Taken:** per user, `%LOCALAPPDATA%\Programs\Nativy Apps` on Windows; no folder choice yet. Confirmed by the owner.
 3. **The runtime's name** in the About window and in process names: for example `Nativy Runtime`, with the binary named after each app. **Taken:** the crate and binary are `nativy-runtime`; each app's exe, process and window carry the app's own name. Confirmed by the owner.
 4. **Minimum versions:** macOS 14 (as Pake), Windows 10 21H2+ with WebView2, and WebKitGTK 4.1. **Taken:** as proposed; nothing checks them yet. Confirmed by the owner: no check.
-5. **The export formats** wanted later: portable zip, dmg, or none. **Open.** Until then a Windows app made from the runtime has no installer to share; **Build with pake-cli** still makes one.
+5. **The export formats** wanted later: portable zip, dmg, or none. **Open.** Since pake-cli was removed (0.3.0), a made app has no installer to share; NEXT_STEPS.md lists the options.
 6. **Start the spike (phase 0)** now, on this branch. **Done.**
 
 Questions that came up while building phase 1 (same rule: the default was taken, to be confirmed):
@@ -387,4 +387,4 @@ Questions from phase 2 (same rule):
 Noticed in phase 1, to fix later:
 
 - ~~`npm run app:build` recompiles the runtime every time.~~ Fixed 2026-12-09: Pake's `build.rs` watched files only its CLI writes (FEATURE_AUDIT §13.4).
-- Settings still says "Building needs Node.js, Rust and your platform's native tools" on Windows. The environment section belongs to the pake-cli path now; phase 5 reworks it with the rest of the build UI.
+- ~~Settings still says "Building needs Node.js, Rust and your platform's native tools" on Windows.~~ Gone with the pake-cli settings in 0.3.0.

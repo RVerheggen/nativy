@@ -29,20 +29,31 @@ frame Tasks
 # Tasks has the menu bar icon: the right end of the menu bar, then its menu.
 sleep 1
 screencapture -x -R 624,0,400,40 "$out/01b-menu-bar-icon.png" && echo "shot 01b-menu-bar-icon"
-osascript -e 'tell application "System Events" to tell process "Tasks" to get description of every menu bar item of menu bar 2' 2>&1 | sed 's/^/menu bar items: /'
-if osascript -e 'tell application "System Events" to tell process "Tasks" to click menu bar item 1 of menu bar 2' >/dev/null 2>&1; then
-  # A left click shows or hides the window.
-  shot 01c-menu-bar-icon-clicked 1
-else
-  echo "::warning::could not click the menu bar icon"
-fi
-# The icon's menu (a right click).
-if osascript -e 'tell application "System Events" to tell process "Tasks" to perform action "AXShowMenu" of menu bar item 1 of menu bar 2' >/dev/null 2>&1; then
-  shot 01d-menu-bar-icon-menu 1
+# A real mouse click: System Events' own click doesn't reach the icon.
+click() {
+  osascript -l JavaScript - "$@" <<'JS'
+ObjC.import("CoreGraphics");
+function run([x, y, button]) {
+  const right = button === "right", at = { x: Number(x), y: Number(y) };
+  for (const type of right ? [3, 4] : [1, 2]) {
+    $.CGEventPost(0, $.CGEventCreateMouseEvent(null, type, at, right ? 1 : 0));
+    delay(0.1);
+  }
+}
+JS
+}
+icon=$(osascript -e 'tell application "System Events" to tell process "Tasks" to tell menu bar item 1 of menu bar 2 to get (item 1 of position) + (item 1 of size) div 2 & (item 2 of position) + (item 2 of size) div 2' 2>/dev/null | tr -d ' ')
+echo "menu bar icon at: ${icon:-not found}"
+if [ -n "$icon" ]; then
+  x=${icon%,*}; y=${icon#*,}
+  # A left click hides the window, a second one shows it again.
+  click "$x" "$y" left; shot 01c-menu-bar-icon-left-click 2
+  click "$x" "$y" left; shot 01d-menu-bar-icon-second-left-click 2
+  # A right click opens the icon's menu.
+  click "$x" "$y" right; shot 01e-menu-bar-icon-right-click 1
   escape
-else
-  echo "::warning::could not open the menu bar icon's menu"
 fi
+
 open ~/Applications/Whiteboard.app
 shot 02-whiteboard 8
 frame Whiteboard
@@ -59,6 +70,11 @@ fi
 osascript -e 'tell application "System Events" to tell process "Whiteboard" to keystroke tab' >/dev/null 2>&1 || true
 osascript -e 'tell application "System Events" to tell process "Whiteboard" to key code 36' >/dev/null 2>&1 || true
 shot 04-whiteboard-second-page 3
+
+# Notes is 500 high, which the screen never shrinks.
+open ~/Applications/Notes.app
+shot 04b-notes 8
+frame Notes
 
 # Where the apps are listed: ~/Applications in Finder, and Launchpad where
 # this macOS has it.

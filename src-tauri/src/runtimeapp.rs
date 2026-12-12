@@ -1431,10 +1431,13 @@ mod tests {
         let work = std::env::temp_dir().join("nativy-mac-screenshots");
         let places = Places::macos(&home, Some(work.join("signing")));
         let apps = [
-            ("Tasks", "#16a34a", "#ffffff", r#"<path d="M20 33l8 8 16-17"/>"#, false),
-            ("Whiteboard", "#0d9488", "#ccfbf1", r#"<path d="M17 40c5-9 9-13 13-7s8 3 17-9"/>"#, true),
+            ("Tasks", "#16a34a", "#ffffff", r#"<path d="M20 33l8 8 16-17"/>"#, false, 640),
+            ("Whiteboard", "#0d9488", "#ccfbf1", r#"<path d="M17 40c5-9 9-13 13-7s8 3 17-9"/>"#, true, 640),
+            // Short enough that the screen never shrinks it: the normal title
+            // bar's own effect on the page's height.
+            ("Notes", "#d97706", "#fffbeb", r#"<path d="M22 24h20M22 32h20M22 40h12"/>"#, false, 500),
         ];
-        for (i, (name, fill, page, glyph, extras)) in apps.into_iter().enumerate() {
+        for (i, (name, fill, page, glyph, extras, height)) in apps.into_iter().enumerate() {
             let dir = work.join(name);
             std::fs::create_dir_all(dir.join("site")).unwrap();
             let icon = dir.join("icon.svg");
@@ -1445,7 +1448,7 @@ mod tests {
                     r#"<!doctype html><meta charset="utf-8"><title>{name}</title>
 <style>html{{background:{page};font:28px -apple-system,sans-serif;color:#1c1917}}body{{margin:40px}}a{{color:{fill}}}</style>
 <h1>{name}</h1><p id="size"></p><p><a href="second.html">Go to the second page</a> (for Back and Forward)</p>
-<script>const s=()=>document.getElementById("size").textContent=`The page is ${{innerWidth}} x ${{innerHeight}} (asked for 900 x 640)`;s();addEventListener("resize",s)</script>"#
+<script>const s=()=>document.getElementById("size").textContent=`The page is ${{innerWidth}} x ${{innerHeight}} (asked for 900 x {height})`;s();addEventListener("resize",s)</script>"#
                 ),
             )
             .unwrap();
@@ -1457,12 +1460,12 @@ mod tests {
             a.source = SourceKind::Local;
             a.url = dir.join("site").to_string_lossy().into_owned();
             a.options.width = 900;
-            a.options.height = 640;
+            a.options.height = height;
             a.options.title_bar_follows_page = extras;
             a.options.navigation_buttons = extras;
             a.options.devtools = extras;
             // Tasks also gets the menu bar icon.
-            a.options.show_system_tray = !extras;
+            a.options.show_system_tray = name == "Tasks";
             let made = create(&a, &runtime, Some(&icon), &places, |line| println!("{line}")).unwrap();
             println!("made {}", made.path);
         }

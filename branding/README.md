@@ -1,10 +1,10 @@
 # Nativy — brand exploration
 
-Status: **final — 01 Fold is the approved Nativy identity.** Concepts 02–05 are kept as the exploration record.
+Status: **final — 01 Fold is the approved Nativy identity.** Concepts 02–05 were the explorations before it.
 
 Final assets live in `final/`. The build script also exports the app copies to `src/assets/brand/` and `public/favicon.svg`; `npm run icons` turns `src/assets/brand/nativy-app-icon.svg` into the Windows/macOS/Linux icon set in `src-tauri/icons/`.
 
-Open `index.html` in a browser to review the concepts side by side.
+`concepts/` and the review page `index.html` are not in the repository (`.gitignore`): `npm run brand` writes them locally, and the git history has the versions reviewed. Open `index.html` in a browser to see the concepts side by side.
 
 | # | Concept  | Theme                            | Construction |
 |---|----------|----------------------------------|--------------|
@@ -18,13 +18,13 @@ Open `index.html` in a browser to review the concepts side by side.
 
 ```
 branding/
-  index.html                  review document (generated)
+  index.html                  review document (generated, not committed)
   final/                      approved Fold assets (symbol, mono, lockups, app icons, wordmark)
   reference/                  supplied sketch the Fold direction is based on
   scripts/build-branding.mjs  single source of truth: palette, concept geometry, wordmark
   scripts/exploration-page.mjs  renders index.html (references the SVGs, holds no geometry)
   wordmark/                   shared lowercase "nativy" wordmark (Graphite / White)
-  concepts/<id>/
+  concepts/<id>/              (generated, not committed)
     symbol.svg                colour symbol, transparent background
     symbol-mono-dark.svg      single colour, Graphite (for light backgrounds)
     symbol-mono-light.svg     single colour, Ivory (for dark backgrounds)

@@ -1,6 +1,6 @@
 # Nativy: where things stand (2026-12-12)
 
-The latest release is **0.3.2**. Every phase of [REWRITE_PLAN.md](REWRITE_PLAN.md) has shipped: apps are made from Nativy's own runtime (`runtime/`, from Pake V3.22.0, Pake's latest release as of 2026-12-12) in about a second, and pake-cli is gone since 0.3.0. What changed and when is in [CHANGELOG.md](CHANGELOG.md) and the git history; the decisions taken along the way are in REWRITE_PLAN.md §13.
+The latest release is **0.3.3**. Every phase of [REWRITE_PLAN.md](REWRITE_PLAN.md) has shipped: apps are made from Nativy's own runtime (`runtime/`, from Pake V3.22.0, Pake's latest release as of 2026-12-12) in about a second, and pake-cli is gone since 0.3.0. What changed and when is in [CHANGELOG.md](CHANGELOG.md) and the git history; the decisions taken along the way are in REWRITE_PLAN.md §13.
 
 Work happens on `main`. CI runs on every push and pull request on Windows, macOS and Linux, and skips changes to Markdown files and `docs/` alone. Releases follow the README's "Releases and updates"; don't push to `main` while the Release workflow runs.
 
@@ -8,7 +8,7 @@ Work happens on `main`. CI runs on every push and pull request on Windows, macOS
 
 1. **A manual check on a real Mac.** No Mac is available, so macOS rests on CI. The **Mac screenshots** workflow (run by hand; last on 2026-12-12, macOS 26.7) makes three apps on the runner and shows them working: the icons in the Dock and Finder, signing as "Nativy Local App Signing", the window at the asked size, the macOS menus and the Developer tools item, the page-coloured title bar, Back and Forward, and the menu bar icon with its menu (Hide, Show, Quit). It found the normal title bar taking 32 points from the page, fixed since (FEATURE_AUDIT 13.4). Launchpad is gone in macOS 26. `spctl` rejects the apps, as expected for an app signed only on that Mac: apps made on a Mac open there, but a `.app` handed to someone else would be blocked.
    Still to see on a real Mac: signing as a user meets it (the keychain prompt), the camera permission kept across an update, Open at sign-in, and no Dock icon.
-2. **Export: share an app with someone else.** The settings file is done (unreleased): **Export settings…** writes a website app's `.nativy` file, and **Import…** opens the editor filled in from one (`appfile.rs`). Tested in the preview and in a dev build on Windows. Left open, the owner's call:
+2. **Export: share an app with someone else.** The settings file shipped in 0.3.3: **Export settings…** writes a website app's `.nativy` file, and **Import…** opens the editor filled in from one (`appfile.rs`). Tested in the preview and in a dev build on Windows. Left open, the owner's call:
    - Exporting apps made from local files (the file would have to carry the pages).
    - Opening a `.nativy` file by double-clicking it (a file association in the installers).
    - A portable app: a zip of the program and its `nativy` folder on Windows and Linux, a `.dmg` (made with `hdiutil`) on macOS. Runs without Nativy, but it is unsigned: SmartScreen and Gatekeeper warn the receiver.

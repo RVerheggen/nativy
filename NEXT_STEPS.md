@@ -14,15 +14,15 @@ Work happens on `main`. CI runs on every push and pull request on Windows, macOS
    - A portable app: a zip of the program and its `nativy` folder on Windows and Linux, a `.dmg` (made with `hdiutil`) on macOS. Runs without Nativy, but it is unsigned: SmartScreen and Gatekeeper warn the receiver.
    - A self-installing program on Windows: the app installs itself (Start menu, uninstall entry) on first run.
    Nativy can only export for its own platform: it carries that platform's runtime alone.
-3. **Extensions, one leftover.** Pake's extension settings page (`pake-settings.html`) was not carried over. (The e2e check runs an added extension on macOS too since 2026-12-12: CI's runner is macOS 26.)
-4. **Old pake-cli copies.** Remove… on an app's page has not been tried on a real install (none on this PC). Not found at all: an MSI installed to a folder the user picked, and AppImages.
-5. **Keep up with Pake.** Merge each new Pake release soon, as [runtime/UPSTREAM.md](runtime/UPSTREAM.md) describes, and record changed behaviour in FEATURE_AUDIT.md §13.
+3. **Old pake-cli copies.** Remove… on an app's page has not been tried on a real install (none on this PC). Not found at all: an MSI installed to a folder the user picked, and AppImages.
+4. **Keep up with Pake.** Merge each new Pake release soon, as [runtime/UPSTREAM.md](runtime/UPSTREAM.md) describes, and record changed behaviour in FEATURE_AUDIT.md §13.
 
 ## Decided
 
 - **No cookie import from the browser** (owner, 2026-12-12). Reading a browser's cookie store is blocked by Chrome's app-bound encryption and looks like malware to antivirus software; importing a cookies file the user exports is possible but more work and less safe than signing in once inside the app, which keeps the sign-in. Revisit only if users ask, as a file import with a clear warning.
 - **Release pages carry no screenshot** (owner, 2026-12-12); the README has them (`npm run screenshots`).
-- **Extensions:** unpacked folders only.
+- **Extensions:** unpacked folders only. The e2e check runs an added extension on Windows and on macOS 15.4 and later.
+- **No extension settings page** (owner, 2026-12-13). Pake's runtime can carry an extension's own settings into a built app through a hidden `pake-settings.html` in the extension's folder (`runtime/.../extensions/settings.rs`), but no Pake release writes that page; Pake found it unreliable on Windows. Nativy needs none: each build copies an extension to the same folder, which macOS names it after and Windows identifies it by, so its settings survive a rebuild. Revisit if exports ever carry extensions.
 - **Move to the new runtime** can't be dismissed while an app is still built with pake-cli.
 
 ## Working here

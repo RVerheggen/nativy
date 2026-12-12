@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-app-file"
+description = "Enables the import_app_file command without any pre-configured scope."
+commands.allow = ["import_app_file"]
+
+[[permission]]
+identifier = "deny-import-app-file"
+description = "Denies the import_app_file command without any pre-configured scope."
+commands.deny = ["import_app_file"]

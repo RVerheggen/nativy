@@ -953,6 +953,13 @@ a {
   font-size: var(--text-sm);
   margin-bottom: 2px;
 }
+.callout__list {
+  margin: 4px 0 0;
+  padding-left: 1.2em;
+}
+.callout__list li + li {
+  margin-top: 2px;
+}
 .callout--warning {
   border-color: transparent;
   background: var(--color-warning-soft);

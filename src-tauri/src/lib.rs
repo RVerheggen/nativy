@@ -1,6 +1,7 @@
 //! Nativy: turns websites into desktop apps, made from its own runtime.
 
 mod appdata;
+mod appfile;
 mod appicons;
 mod builder;
 mod commands;
@@ -62,6 +63,8 @@ pub fn run() {
             commands::app_problems,
             commands::old_copies,
             commands::read_extension,
+            commands::export_app,
+            commands::import_app_file,
             commands::remove_old_copy,
             commands::reset_app_data,
             commands::read_icon_preview,

@@ -442,6 +442,52 @@ export function createMockBackend(): Backend {
     async readIconPreview(path) {
       return path;
     },
+    // A `.nativy` file, as `appfile.rs` writes it, downloaded by the browser.
+    async exportApp(id, path) {
+      const app = state.apps.find((a) => a.id === id) ?? fail("NOT_FOUND", "No such app.");
+      if (app.source !== "web") fail("INVALID_INPUT", "Only website apps can be exported: an app made from local files needs those files too.");
+      const icon = app.icon?.match(/^data:image\/([a-z+]+);base64,(.*)$/);
+      const file = {
+        nativy: 1,
+        exportedBy: NATIVY_VERSION,
+        app: {
+          name: app.name,
+          url: app.url,
+          options: { ...app.options, extensions: [], inject: [], downloadDir: "", useLocalFile: false },
+          customCss: app.customCss,
+          customJs: app.customJs,
+          icon: icon ? { format: icon[1] === "svg+xml" ? "svg" : icon[1], data: icon[2] } : null,
+        },
+      };
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
+      link.download = path.split(/[\\/]/).pop() || `${app.name}.nativy`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    },
+    async importAppFile(path) {
+      await delay(150);
+      let file: { nativy?: number; exportedBy?: string; app?: Partial<AppInput> & { icon?: { format: string; data: string } | null } };
+      try {
+        file = JSON.parse(pickedText.get(path) ?? "");
+      } catch {
+        return fail("INVALID_INPUT", "This is not a Nativy settings file.");
+      }
+      if (typeof file.nativy !== "number" || !file.app) return fail("INVALID_INPUT", "This is not a Nativy settings file.");
+      if (file.nativy > 1) return fail("INVALID_INPUT", `This file was made by Nativy ${file.exportedBy ?? "(a newer version)"}, which this version can't read. Update Nativy first.`);
+      const { icon, ...app } = file.app;
+      const mime = icon ? (icon.format === "svg" ? "svg+xml" : icon.format) : null;
+      return {
+        name: app.name ?? "",
+        source: "web",
+        url: app.url ?? "",
+        icon: icon && mime ? `data:image/${mime};base64,${icon.data}` : null,
+        iconOrigin: icon ? "file" : null,
+        options: { ...DEFAULT_OPTIONS, ...app.options, extensions: [], inject: [], downloadDir: "", useLocalFile: false },
+        customCss: app.customCss ?? "",
+        customJs: app.customJs ?? "",
+      };
+    },
     async fetchSiteIcon(url) {
       return (await mockSiteIcon(url)) ?? fail("NO_SITE_ICON", "This site doesn't offer an icon Nativy can use.");
     },
@@ -454,6 +500,9 @@ export function createMockBackend(): Backend {
     },
     async pickFolder() {
       return window.prompt("Folder path (browser preview)") || null;
+    },
+    async pickSaveFile(_filters, _title, defaultName) {
+      return defaultName;
     },
     async openUrl(url) {
       window.open(url, "_blank", "noopener,noreferrer");
@@ -516,6 +565,10 @@ export function createMockBackend(): Backend {
 
 /** Browser file picker. Images come back as data URLs (they stand in for
  *  paths in the preview); other files as their names. */
+/** The text of files picked in the preview that are not images, by the
+ *  stand-in path `pickViaInput` gives them (for importing a `.nativy` file). */
+const pickedText = new Map<string, string>();
+
 function pickViaInput(extensions: string[], multiple: boolean): Promise<string[]> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
@@ -528,7 +581,14 @@ function pickViaInput(extensions: string[], multiple: boolean): Promise<string[]
         files.map(
           (f) =>
             new Promise<string>((res) => {
-              if (!f.type.startsWith("image/")) return res(`/browser-preview/${f.name}`);
+              if (!f.type.startsWith("image/")) {
+                const path = `/browser-preview/${f.name}`;
+                void f.text().then((text) => {
+                  pickedText.set(path, text);
+                  res(path);
+                });
+                return;
+              }
               const reader = new FileReader();
               reader.onload = () => res(String(reader.result));
               reader.readAsDataURL(f);

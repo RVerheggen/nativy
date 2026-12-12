@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
@@ -36,6 +36,8 @@ export function createTauriBackend(): Backend {
     removeOldCopy: (id, copy) => invoke("remove_old_copy", { id, copy }),
     resetAppData: (id) => invoke("reset_app_data", { id }),
     readIconPreview: (path) => invoke("read_icon_preview", { path }),
+    exportApp: (id, path) => invoke("export_app", { id, path }),
+    importAppFile: (path) => invoke("import_app_file", { path }),
     iconUrl: (path) => convertFileSrc(path),
     async pickFile(filters, title) {
       const result = await open({ multiple: false, directory: false, filters, title });
@@ -48,6 +50,9 @@ export function createTauriBackend(): Backend {
     async pickFolder(title) {
       const result = await open({ multiple: false, directory: true, title });
       return typeof result === "string" ? result : null;
+    },
+    async pickSaveFile(filters, title, defaultName) {
+      return (await save({ filters, title, defaultPath: defaultName })) ?? null;
     },
     openUrl: (url) => openUrl(url),
     setWindowTheme: (theme) => getCurrentWindow().setTheme(theme),

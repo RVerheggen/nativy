@@ -2,6 +2,11 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Added
+- Share a website app's settings with someone else: **Export settings…** in the app's More actions menu saves them as a `.nativy` file, with the address, name, every option, custom CSS and JavaScript, and the icon. **Import…** on the Applications page opens the New application editor filled in from such a file, so you check the settings before creating the app. It warns when the file adds JavaScript, a proxy or a risky option. Extensions, extra CSS and JS files and the download folder stay behind, as they live on the sender's computer. Apps made from local files can't be exported yet.
+
 ## 0.3.2 (2026-12-12)
 
 ### Fixed

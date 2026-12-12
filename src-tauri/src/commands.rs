@@ -373,6 +373,28 @@ pub async fn read_extension(path: String) -> AppResult<crate::extensions::Extens
         .map_err(|message| AppError::new("NOT_AN_EXTENSION", message))
 }
 
+/// Write a website app's settings, icon included, to a `.nativy` file the
+/// user picked, to share it (`appfile`).
+#[tauri::command]
+pub fn export_app(handle: AppHandle, state: State<'_, AppState>, id: String, path: String) -> AppResult<()> {
+    let app = state.app(&id)?;
+    let icon = app.icon.as_deref().map(Path::new).filter(|p| p.is_file());
+    let text = crate::appfile::export(&app, icon, &handle.package_info().version.to_string()).map_err(AppError::invalid)?;
+    let mut path = PathBuf::from(path);
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(crate::appfile::EXTENSION)) {
+        path.as_mut_os_string().push(format!(".{}", crate::appfile::EXTENSION));
+    }
+    util::atomic_write(&path, text.as_bytes())?;
+    Ok(())
+}
+
+/// Read a `.nativy` file into the editor's input; nothing is made or saved
+/// until the user creates the app from the editor.
+#[tauri::command]
+pub fn import_app_file(state: State<'_, AppState>, path: String) -> AppResult<AppInput> {
+    crate::appfile::import(Path::new(&path), &state.paths.fetched_icons_dir).map_err(AppError::invalid)
+}
+
 /// Copies of the app still installed from an earlier pake-cli build.
 #[tauri::command]
 pub async fn old_copies(state: State<'_, AppState>, id: String) -> AppResult<Vec<crate::oldcopies::OldCopy>> {

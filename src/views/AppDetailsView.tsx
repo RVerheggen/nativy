@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Pencil,
   Play,
+  Share2,
   ShieldAlert,
   Trash2,
 } from "lucide-react";
@@ -25,7 +26,7 @@ import { ConfirmDialog, DropdownMenu, useToast } from "../components/overlays";
 import { useStore } from "../lib/store";
 import { buildSteps, type BuildStep } from "../lib/buildSteps";
 import { displayUrl, formatBytes, formatDuration, formatRelative } from "../lib/format";
-import { DEFAULT_OPTIONS, canMoveToRuntime, errorMessage, type AppEntry, type AppProblems, type OldCopy, type OS } from "../lib/types";
+import { APP_FILE_FILTER, DEFAULT_OPTIONS, canMoveToRuntime, errorMessage, type AppEntry, type AppProblems, type OldCopy, type OS } from "../lib/types";
 import { OPTIONS, PLATFORM_LABEL, platformBadge } from "../lib/options";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
@@ -140,6 +141,21 @@ export function AppDetailsView({ id }: { id: string }) {
     setResetPaths(await backend.appDataPaths(app.id).catch(() => []));
     setResetOpen(true);
   };
+  /** A `.nativy` file someone else imports into their Nativy. */
+  const exportSettings = async () => {
+    if (app.source !== "web") {
+      toast({ tone: "info", title: "Only website apps can be exported", text: "An app made from local files needs those files too." });
+      return;
+    }
+    const path = await backend.pickSaveFile(APP_FILE_FILTER, `Export ${app.name}`, `${app.name}.nativy`);
+    if (!path) return;
+    try {
+      await backend.exportApp(app.id, path);
+      toast({ tone: "success", title: `${app.name} exported`, text: "Anyone with Nativy can import the file with Import… on the Applications page." });
+    } catch (e) {
+      toast({ tone: "error", title: "Could not export the app", text: errorMessage(e) });
+    }
+  };
 
   return (
     <div className="page">
@@ -189,6 +205,7 @@ export function AppDetailsView({ id }: { id: string }) {
           <DropdownMenu
             items={[
               { label: "Show build output", icon: <FolderOpen size={15} />, onSelect: () => void revealApp(app.id).catch(() => {}), disabled: !built },
+              { label: "Export settings…", icon: <Share2 size={15} />, onSelect: () => void exportSettings() },
               { label: "Reset app data…", icon: <Eraser size={15} />, onSelect: () => void openReset() },
               { label: "Remove…", icon: <Trash2 size={15} />, onSelect: () => setRemoving(true), danger: true, separatorBefore: true, disabled: building },
             ]}

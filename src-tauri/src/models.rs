@@ -262,8 +262,9 @@ pub struct AppEntry {
     pub updated_at: u64,
 }
 
-/// Payload of create/update requests.
-#[derive(Debug, Clone, Deserialize)]
+/// Payload of create/update requests; also what importing a settings file
+/// fills the editor with.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInput {
     pub name: String,

@@ -58,11 +58,17 @@ export interface Backend {
   removeOldCopy(id: string, copy: string): Promise<void>;
   resetAppData(id: string): Promise<string[]>;
   readIconPreview(path: string): Promise<string>;
+  /** Write a website app's settings, icon included, to a `.nativy` file. */
+  exportApp(id: string, path: string): Promise<void>;
+  /** Read a `.nativy` file into the editor's input; nothing is saved. */
+  importAppFile(path: string): Promise<AppInput>;
   /** URL the webview can display for an icon in Nativy's icon store. */
   iconUrl(path: string): string;
   pickFile(filters: FileFilter[], title: string): Promise<string | null>;
   pickFiles(filters: FileFilter[], title: string): Promise<string[]>;
   pickFolder(title: string): Promise<string | null>;
+  /** Where to save a file, starting from `defaultName`. */
+  pickSaveFile(filters: FileFilter[], title: string, defaultName: string): Promise<string | null>;
   openUrl(url: string): Promise<void>;
   setWindowTheme(theme: "light" | "dark" | null): Promise<void>;
   onBuildLog(cb: (e: BuildLogEvent) => void): Promise<Unlisten>;

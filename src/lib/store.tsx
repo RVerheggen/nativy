@@ -9,7 +9,8 @@ import { renderMonogram } from "./monogram";
 import { useToast } from "../components/overlays";
 
 export type Route = { name: "apps" } | { name: "app"; id: string } | { name: "settings" } | { name: "about" };
-export type EditorState = { mode: "create" } | { mode: "edit"; id: string } | null;
+/** `imported`: the editor opens filled in from a `.nativy` file, to review. */
+export type EditorState = { mode: "create"; imported?: { input: AppInput; file: string } } | { mode: "edit"; id: string } | null;
 
 interface Store {
   backend: Backend;

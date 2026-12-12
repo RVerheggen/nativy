@@ -292,3 +292,6 @@ export function errorMessage(value: unknown): string {
   if (value instanceof Error) return value.message;
   return String(value);
 }
+
+/** A website app's settings shared as a file (`appfile.rs`). */
+export const APP_FILE_FILTER = [{ name: "Nativy app settings", extensions: ["nativy"] }];

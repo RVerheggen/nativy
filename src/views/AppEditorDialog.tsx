@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, File, Folder, Globe, ImagePlus, Info, Plus, Puzzle, ShieldAlert, X } from "lucide-react";
+import { ChevronRight, File, FileDown, Folder, Globe, ImagePlus, Info, Plus, Puzzle, ShieldAlert, X } from "lucide-react";
 import { AppIcon } from "../components/app";
 import {
   Badge,
@@ -68,10 +68,24 @@ function groupOf(field: string): GroupId | null {
   return OPTIONS.find((o) => o.key === field)?.group ?? null;
 }
 
+/** What an imported file turns on that deserves a second look: its custom
+ *  JavaScript, a proxy, and every option that carries a risk. */
+function importRisks(input: AppInput): string[] {
+  const risks: string[] = [];
+  if (input.customJs.trim()) risks.push("It adds JavaScript that runs on every page the app opens. Read it under Custom CSS and JavaScript.");
+  if (input.options.proxyUrl.trim()) risks.push(`It sends everything the app loads through a proxy: ${input.options.proxyUrl.trim()}.`);
+  for (const o of OPTIONS) {
+    if (o.risk && input.options[o.key] === true) risks.push(`${o.label} is on. ${o.risk}`);
+  }
+  return risks;
+}
+
 export function AppEditorDialog() {
   const { editor, openEditor, snapshot, createApp, updateApp, backend } = useStore();
   const os = snapshot.platform.os;
   const editing = editor?.mode === "edit" ? snapshot.apps.find((a) => a.id === editor.id) ?? null : null;
+  const imported = editor?.mode === "create" ? editor.imported ?? null : null;
+  const risks = useMemo(() => (imported ? importRisks(imported.input) : []), [imported]);
   const open = editor !== null;
 
   const [form, setForm] = useState<AppInput>(EMPTY);
@@ -105,9 +119,11 @@ export function AppEditorDialog() {
           customCss: editing.customCss,
           customJs: editing.customJs,
         }
-      : { ...EMPTY, options: { ...DEFAULT_OPTIONS } };
+      : imported
+        ? { ...imported.input, options: { ...DEFAULT_OPTIONS, ...imported.input.options } }
+        : { ...EMPTY, options: { ...DEFAULT_OPTIONS } };
     setForm(initial);
-    setNameTouched(Boolean(editing));
+    setNameTouched(Boolean(editing || imported));
     setTouched(new Set());
     setSubmitted(false);
     setServerIssues([]);
@@ -115,10 +131,12 @@ export function AppEditorDialog() {
     setAdvanced(new Set());
     setFormError(null);
     setIconPreview(editing?.icon ? backend.iconUrl(editing.icon) || null : null);
+    // An imported icon is not in the icon store yet: read it for the preview.
+    if (imported?.input.icon) void backend.readIconPreview(imported.input.icon).then(setIconPreview, () => setIconPreview(null));
     siteIconRequest.current++;
     const host = editing ? hostOf(editing.url) : null;
     setSiteIcon(editing?.iconOrigin === "site" && host ? { status: "found", host, size: null } : { status: "idle" });
-  }, [open, editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, editing?.id, imported]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Without an image of its own, a web app gets the site's own icon. Look it
   // up once the address settles; a new host means a new lookup.
@@ -260,8 +278,14 @@ export function AppEditorDialog() {
       open={open}
       onClose={close}
       wide
-      title={editing ? `Edit ${editing.name}` : "New application"}
-      description={editing ? "Changes apply the next time you build." : "Enter a website and a name. Everything else is optional."}
+      title={editing ? `Edit ${editing.name}` : imported ? `Import ${imported.input.name || "an app"}` : "New application"}
+      description={
+        editing
+          ? "Changes apply the next time you build."
+          : imported
+            ? "Check the settings from the file, then create the app. Nothing is made until you do."
+            : "Enter a website and a name. Everything else is optional."
+      }
       initialFocus="#app-url"
       footer={
         <>
@@ -296,6 +320,22 @@ export function AppEditorDialog() {
         }}
         noValidate
       >
+        {imported && (
+          <Callout tone={risks.length ? "warning" : "info"} icon={risks.length ? <ShieldAlert size={16} /> : <FileDown size={16} />} title={`From ${imported.file}`}>
+            {risks.length ? (
+              <>
+                <p>Only keep these if you trust whoever sent the file:</p>
+                <ul className="callout__list">
+                  {risks.map((r) => (
+                    <li key={r}>{r}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>Extensions, extra files and the download folder don't come along: they live on the sender's computer.</p>
+            )}
+          </Callout>
+        )}
         <div className="stack">
           <SegmentedControl
             label="Source"

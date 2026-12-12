@@ -111,7 +111,7 @@ pub fn save(paths: &Paths, library: &Library) -> AppResult<()> {
         .map_err(|e| AppError::new("IO", format!("Could not save the app library: {e}")))
 }
 
-const ICON_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "webp", "svg", "ico", "icns"];
+pub const ICON_EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "webp", "svg", "ico", "icns"];
 
 pub fn icon_extension_ok(path: &Path) -> bool {
     path.extension()

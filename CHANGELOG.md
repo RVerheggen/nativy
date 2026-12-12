@@ -2,10 +2,14 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.3.2 (2026-12-12)
 
 ### Fixed
 - On Windows, a rebuilt app's new icon now shows in the Start menu and on the taskbar straight away. Windows kept showing the icon it had cached for the app (such as the small YouTube icon fixed in 0.3.1) until it rebuilt its icon cache.
+
+### Development
+- CI lints Nativy's own Rust code on all three platforms and fails on any warning; two warnings only macOS and Linux saw are fixed.
+- CI skips pushes and pull requests that change only Markdown files or `docs/`.
 
 ## 0.3.1 (2026-12-11)
 

@@ -2,13 +2,17 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.3.3 (2026-12-12)
 
 ### Added
 - Share a website app's settings with someone else: **Export settings…** in the app's More actions menu saves them as a `.nativy` file, with the address, name, every option, custom CSS and JavaScript, and the icon. **Import…** on the Applications page opens the New application editor filled in from such a file, so you check the settings before creating the app. It warns when the file adds JavaScript, a proxy or a risky option. Extensions, extra CSS and JS files and the download folder stay behind, as they live on the sender's computer. Apps made from local files can't be exported yet.
 
 ### Fixed
-- On macOS, an app with the normal title bar now gives the page the height you set. The title bar was counted in it, so the page was about 30 points shorter. The page-coloured and hidden title bars were already right. An app keeps a window size it saved before until you change its size.
+- On macOS, an app with the normal title bar now gives the page the height you set. The title bar was counted in it, so the page was about 30 points shorter. The page-coloured and hidden title bars were already right. Apps get the fix with **Update apps** on the Applications page; an app keeps a window size it saved before until you change its size.
+
+### Development
+- A Mac screenshots workflow, started by hand, makes three apps on a macOS runner and photographs them: the window, its menus, the title bar options, the menu bar icon and Finder. It found the title bar bug above.
+- The macOS end-to-end check now expects the page's exact height.
 
 ## 0.3.2 (2026-12-12)
 

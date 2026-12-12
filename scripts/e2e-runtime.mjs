@@ -221,15 +221,17 @@ async function webApp() {
   check("custom CSS is there before the page's first script", first.probeAtHead === "1", JSON.stringify(first.probeAtHead));
   // A window taller than the screen's work area is shrunk to fit it, with
   // 40 pixels left for the title bar (the runtime's fit_to_work_area); CI's
-  // macOS display is that small. On a display with room, exactly 640. (The
-  // page on macOS used to be 32 short: Tauri's normal title bar counted in
-  // the size, FEATURE_AUDIT 13.4.)
+  // macOS display is that small. On a display with room, exactly 640. The
+  // page's screen.availHeight is 3 points more than the work area AppKit
+  // gives the runtime (677 against 674 on CI), hence the margin. (The page
+  // on macOS used to be 32 short: Tauri's normal title bar counted in the
+  // size, FEATURE_AUDIT 13.4.)
   const [w, h] = first.size;
   const [, available] = first.screen;
   const tall = Math.min(640, available - 40);
   check(
     "opens at 900 x 640 logical pixels, not the old saved size",
-    Math.abs(w - 900) <= 1 && Math.abs(h - tall) <= 1,
+    Math.abs(w - 900) <= 1 && h <= tall + 1 && h >= tall - 4,
     `${w} x ${h} (expected 900 x ${tall}; work area ${first.screen.join(" x ")})`,
   );
   check("custom CSS's @import rules load", first.imported === true);

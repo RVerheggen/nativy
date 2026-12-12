@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tells Linux file managers that *.nativy files are Nativy app settings,
+     so the .desktop file's MimeType line opens them with Nativy. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-nativy">
+    <comment>Nativy app settings</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.nativy"/>
+  </mime-type>
+</mime-info>

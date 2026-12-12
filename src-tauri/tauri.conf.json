@@ -66,7 +66,22 @@
       "nsis": {
         "installerIcon": "icons/icon.ico"
       }
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": ["nativy"],
+        "name": "Nativy app settings",
+        "description": "Nativy app settings",
+        "mimeType": "application/x-nativy",
+        "role": "Editor",
+        "rank": "Owner",
+        "contentTypes": ["app.nativy.desktop.settings"],
+        "exportedType": {
+          "identifier": "app.nativy.desktop.settings",
+          "conformsTo": ["public.json"]
+        }
+      }
+    ]
   },
   "plugins": {
     "updater": {

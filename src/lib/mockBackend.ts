@@ -526,6 +526,13 @@ export function createMockBackend(): Backend {
       queueListeners.add(cb);
       return () => queueListeners.delete(cb);
     },
+    async takeOpenedFile() {
+      return openedFiles.shift() ?? null;
+    },
+    async onAppFileOpened(cb): Promise<Unlisten> {
+      openedListeners.add(cb);
+      return () => openedListeners.delete(cb);
+    },
     // ?update simulates a newer release; ?update=fail makes installing fail.
     async checkForUpdate() {
       await delay(600);
@@ -565,6 +572,19 @@ export function createMockBackend(): Backend {
 
 /** Browser file picker. Images come back as data URLs (they stand in for
  *  paths in the preview); other files as their names. */
+/** Double-clicked `.nativy` files, for the preview: from the console,
+ *  `nativyOpenFile("Twitch.nativy", text)` acts as if one was opened. */
+const openedFiles: string[] = [];
+const openedListeners = new Set<() => void>();
+if (typeof window !== "undefined") {
+  (window as unknown as { nativyOpenFile: (name: string, text: string) => void }).nativyOpenFile = (name, text) => {
+    const path = `/browser-preview/${name}`;
+    pickedText.set(path, text);
+    openedFiles.push(path);
+    openedListeners.forEach((cb) => cb());
+  };
+}
+
 /** The text of files picked in the preview that are not images, by the
  *  stand-in path `pickViaInput` gives them (for importing a `.nativy` file). */
 const pickedText = new Map<string, string>();

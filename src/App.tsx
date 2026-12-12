@@ -9,6 +9,7 @@ import { modKey } from "./lib/format";
 import { AboutView } from "./views/AboutView";
 import { AppDetailsView } from "./views/AppDetailsView";
 import { AppEditorDialog } from "./views/AppEditorDialog";
+import { OpenedFileDialog } from "./views/OpenedFileDialog";
 import { ApplicationsView } from "./views/ApplicationsView";
 import { SettingsView } from "./views/SettingsView";
 import { UpdateDialog } from "./views/UpdateDialog";
@@ -141,6 +142,7 @@ function Shell() {
         {route.name === "about" && <AboutView />}
       </main>
       <AppEditorDialog />
+      <OpenedFileDialog />
       <UpdateDialog />
       <QuitDialog />
     </div>

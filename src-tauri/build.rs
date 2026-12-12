@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "read_extension",
     "export_app",
     "import_app_file",
+    "take_opened_file",
     "remove_old_copy",
     "reset_app_data",
     "read_icon_preview",

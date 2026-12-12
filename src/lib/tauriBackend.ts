@@ -38,6 +38,8 @@ export function createTauriBackend(): Backend {
     readIconPreview: (path) => invoke("read_icon_preview", { path }),
     exportApp: (id, path) => invoke("export_app", { id, path }),
     importAppFile: (path) => invoke("import_app_file", { path }),
+    takeOpenedFile: () => invoke("take_opened_file"),
+    onAppFileOpened: (cb) => listen("app-file-opened", () => cb()),
     iconUrl: (path) => convertFileSrc(path),
     async pickFile(filters, title) {
       const result = await open({ multiple: false, directory: false, filters, title });

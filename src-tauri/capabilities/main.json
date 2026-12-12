@@ -71,6 +71,7 @@
     "allow-read-extension",
     "allow-export-app",
     "allow-import-app-file",
+    "allow-take-opened-file",
     "allow-remove-old-copy",
     "allow-reset-app-data",
     "allow-read-icon-preview",

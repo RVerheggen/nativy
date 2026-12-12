@@ -62,6 +62,10 @@ export interface Backend {
   exportApp(id: string, path: string): Promise<void>;
   /** Read a `.nativy` file into the editor's input; nothing is saved. */
   importAppFile(path: string): Promise<AppInput>;
+  /** The oldest `.nativy` file the system asked Nativy to open (double-clicked), if any. */
+  takeOpenedFile(): Promise<string | null>;
+  /** A file is waiting for `takeOpenedFile`. */
+  onAppFileOpened(cb: () => void): Promise<Unlisten>;
   /** URL the webview can display for an icon in Nativy's icon store. */
   iconUrl(path: string): string;
   pickFile(filters: FileFilter[], title: string): Promise<string | null>;

@@ -27,6 +27,8 @@ tauri-plugin-updater = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tauri-plugin-process = "2"
+# Hands a second launch (a double-clicked .nativy file) to the running Nativy.
+tauri-plugin-single-instance = "2"
 # App icons for apps made from the runtime (already in the lock via Tauri).
 ico = "0.6"
 # Any PNG a site serves (palette, grey, 16-bit), as RGBA. Already in the lock.

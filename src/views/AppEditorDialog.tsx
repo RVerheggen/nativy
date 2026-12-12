@@ -80,8 +80,14 @@ function importRisks(input: AppInput): string[] {
   return risks;
 }
 
+/** The form as text to compare, without an icon the site lookup chose: that
+ *  is no change of the user's. */
+function comparable(input: AppInput): string {
+  return JSON.stringify(input.iconOrigin === "site" ? { ...input, icon: null, iconOrigin: null } : input);
+}
+
 export function AppEditorDialog() {
-  const { editor, openEditor, snapshot, createApp, updateApp, backend } = useStore();
+  const { editor, openEditor, editorDirty, snapshot, createApp, updateApp, backend } = useStore();
   const os = snapshot.platform.os;
   const editing = editor?.mode === "edit" ? snapshot.apps.find((a) => a.id === editor.id) ?? null : null;
   const imported = editor?.mode === "create" ? editor.imported ?? null : null;
@@ -104,6 +110,8 @@ export function AppEditorDialog() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const bodyRef = useRef<HTMLFormElement>(null);
+  // What the dialog opened with, to tell whether it holds changes.
+  const startedWith = useRef("");
 
   // Reset whenever the dialog opens.
   useEffect(() => {
@@ -123,6 +131,7 @@ export function AppEditorDialog() {
         ? { ...imported.input, options: { ...DEFAULT_OPTIONS, ...imported.input.options } }
         : { ...EMPTY, options: { ...DEFAULT_OPTIONS } };
     setForm(initial);
+    startedWith.current = comparable(initial);
     setNameTouched(Boolean(editing || imported));
     setTouched(new Set());
     setSubmitted(false);
@@ -137,6 +146,11 @@ export function AppEditorDialog() {
     const host = editing ? hostOf(editing.url) : null;
     setSiteIcon(editing?.iconOrigin === "site" && host ? { status: "found", host, size: null } : { status: "idle" });
   }, [open, editing?.id, imported]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A double-clicked .nativy file asks first when this holds changes (OpenedFileDialog).
+  useEffect(() => {
+    editorDirty.current = open && comparable(form) !== startedWith.current;
+  }, [open, form, editorDirty]);
 
   // Without an image of its own, a web app gets the site's own icon. Look it
   // up once the address settles; a new host means a new lookup.

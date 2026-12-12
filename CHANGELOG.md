@@ -2,6 +2,14 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Added
+- Open a shared `.nativy` file by double-clicking it: Nativy starts, or comes to the front, with the import editor filled in. If the editor is open with changes, Nativy asks before replacing them. The installers register the file type with Nativy's icon.
+
+### Changed
+- Starting Nativy while it already runs brings the open window to the front instead of starting a second copy.
+
 ## 0.3.3 (2026-12-12)
 
 ### Added

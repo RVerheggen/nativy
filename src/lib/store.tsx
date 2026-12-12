@@ -1,7 +1,7 @@
 // Application state, separate from presentation: the snapshot from the
 // backend, live build logs, navigation and the editor dialog.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { getBackend, type Backend } from "./backend";
 import type { AppEntry, AppInput, Settings, Snapshot } from "./types";
 import { errorMessage } from "./types";
@@ -19,6 +19,8 @@ interface Store {
   navigate: (r: Route) => void;
   editor: EditorState;
   openEditor: (e: EditorState) => void;
+  /** Whether the open editor holds changes not saved yet (set by the editor). */
+  editorDirty: MutableRefObject<boolean>;
   /** Live log lines per app since Nativy started (the full log is on disk). */
   liveLogs: Record<string, string[]>;
   createApp: (input: AppInput, build: boolean) => Promise<AppEntry>;
@@ -52,6 +54,7 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
   const [editor, setEditor] = useState<EditorState>(null);
   const [liveLogs, setLiveLogs] = useState<Record<string, string[]>>({});
   const pending = useRef<Record<string, string[]>>({});
+  const editorDirty = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,6 +151,7 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
       navigate: setRoute,
       editor,
       openEditor: setEditor,
+      editorDirty,
       liveLogs,
       async createApp(input, build) {
         const app = await backend.createApp(input);

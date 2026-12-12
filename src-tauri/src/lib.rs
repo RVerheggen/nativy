@@ -14,6 +14,7 @@ mod macapp;
 mod macsign;
 mod models;
 mod oldcopies;
+mod opened;
 mod runtimeapp;
 mod siteicon;
 mod state;
@@ -28,6 +29,12 @@ use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First, as the plugin asks: a second launch only hands over its
+        // arguments (a double-clicked .nativy file) and quits.
+        .plugin(tauri_plugin_single_instance::init(|handle, args, cwd| {
+            opened::bring_to_front(handle);
+            opened::add(handle, opened::files_in(args, std::path::Path::new(&cwd)));
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -42,6 +49,9 @@ pub fn run() {
                 filterlists::refresh_soon(filterlists::dir(&state.paths.data_dir));
             }
             app.manage(state);
+            app.manage(opened::Opened::default());
+            let cwd = std::env::current_dir().unwrap_or_default();
+            opened::add(app.handle(), opened::files_in(std::env::args(), &cwd));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -65,6 +75,7 @@ pub fn run() {
             commands::read_extension,
             commands::export_app,
             commands::import_app_file,
+            opened::take_opened_file,
             commands::remove_old_copy,
             commands::reset_app_data,
             commands::read_icon_preview,
@@ -83,6 +94,14 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Nativy")
         .run(|handle, event| {
+            // A .nativy file opened in Finder, at start or later.
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Opened { urls } = &event {
+                let files = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.to_string_lossy().into_owned());
+                let cwd = std::env::current_dir().unwrap_or_default();
+                opened::add(handle, opened::files_in(std::iter::once(String::new()).chain(files), &cwd));
+                opened::bring_to_front(handle);
+            }
             // ⌘Q on macOS and other exits that don't close the window first.
             // `code` is set for Nativy's own exits (quit_app, update restart).
             if let RunEvent::ExitRequested { code: None, api, .. } = event {

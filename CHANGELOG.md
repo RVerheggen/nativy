@@ -2,6 +2,11 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Changed
+- On Windows, an app that is minimized or hidden in the tray asks its webview to use less memory after a moment; it frees caches and lets Windows page out the rest, while music, video and notifications keep running. It goes back to normal as soon as the window is shown. Apps need **Update apps** for this.
+
 ## 0.3.5 (2026-12-13)
 
 ### Added

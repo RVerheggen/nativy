@@ -802,6 +802,7 @@ pub fn popover_visible(app: &AppHandle) -> bool {
 pub fn hide_all_app_windows(app: &AppHandle) {
     for window in app.webview_windows().values() {
         let _ = window.hide();
+        crate::app::memory::window_changed(app, window.label());
     }
 }
 

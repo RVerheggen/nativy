@@ -712,6 +712,13 @@ pub fn run_app() {
             Ok(())
         })
         .on_window_event(move |_window, _event| {
+            match _event {
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_) => {
+                    app::memory::window_changed(_window.app_handle(), _window.label());
+                }
+                tauri::WindowEvent::Destroyed => app::memory::window_closed(_window.label()),
+                _ => {}
+            }
             if let tauri::WindowEvent::Focused(true) = _event {
                 if _window.label() == "pake" {
                     app::invoke::resync_title_unread_badge(_window.app_handle());
@@ -787,6 +794,7 @@ pub fn run_app() {
                             let _ = window.minimize();
                         }
                         let _ = window.hide();
+                        app::memory::window_changed(window.app_handle(), window.label());
                         // Cmd+W on a popover hands the keyboard back, as its icon does.
                         #[cfg(target_os = "macos")]
                         if is_popover {

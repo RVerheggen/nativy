@@ -10,6 +10,9 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 ### Changed
 - **Import…** moved from the Applications page into the New application dialog, beside its close button. Double-clicking a `.nativy` file still opens the dialog filled in.
 
+### Fixed
+- Nativy's window fits a small screen: it shrinks to the screen's free area, keeping its minimum size, instead of reaching behind the taskbar (a 1366 × 768 laptop) or past the screen's edge (a 1024-wide Mac).
+
 ### Development
 - CI's full run on Windows, macOS and Linux skips pushes that change only Nativy's screens (`src/` and the frontend's config), `branding/` or `spike/`. A new Frontend workflow typechecks and builds the screens in about a minute.
 

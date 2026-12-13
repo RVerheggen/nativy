@@ -30,7 +30,6 @@ Work happens on `main`. CI (`ci.yml`) builds and tests every push and pull reque
 
 ## Known, not yet fixed
 
-- Nativy's window (1120 x 740) is wider than a 1024-wide screen; macOS then places it partly off the left edge (the Mac runner, 2026-12-13). Real Macs are wider, but a small Windows laptop (1366 x 768) loses the bottom 12 pixels.
 - Three `invoke.rs` tests carried over from Pake fail on this PC only; unmodified Pake fails them here too.
 - Nativy started from Claude's shell runs in the desktop app's sandbox: AppData and HKCU writes are redirected.
 - AdGuard on this PC rewrites Content-Security-Policy headers and `<meta>` policies to allow inline styles, even on localhost; the e2e page sets its policy from script for that reason. It also sits between test clients and local test servers: a test server must behave like an ordinary keep-alive server (see `filterlists::tests::publisher`). Even so, `lists_download_once_then_only_when_changed` once failed five runs in a row here (the forced check got a 200), then passed 15 of 15; CI never fails it.

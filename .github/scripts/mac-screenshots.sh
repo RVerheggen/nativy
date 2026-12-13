@@ -89,4 +89,35 @@ else
   echo "Launchpad is not on this macOS"
 fi
 
+# A .nativy file opened as Finder's double-click does (`open` asks Launch
+# Services, the same path), with Nativy built by the workflow.
+if [ -d "$NATIVY_APP" ]; then
+  rm -rf ~/Applications/Nativy.app && cp -R "$NATIVY_APP" ~/Applications/
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f ~/Applications/Nativy.app
+  plist=~/Applications/Nativy.app/Contents/Info.plist
+  echo "== The file type in Info.plist"
+  /usr/libexec/PlistBuddy -c "Print :CFBundleDocumentTypes" "$plist" || echo "::warning::no CFBundleDocumentTypes"
+  /usr/libexec/PlistBuddy -c "Print :UTExportedTypeDeclarations" "$plist" || echo "::warning::no UTExportedTypeDeclarations"
+  settings() { printf '{"nativy":1,"exportedBy":"0.3.3","app":{"name":"%s","url":"%s","options":{},"customCss":"","customJs":""}}' "$1" "$2"; }
+  mkdir -p ~/Downloads
+  settings Twitch https://www.twitch.tv/ > ~/Downloads/Twitch.nativy
+  settings YouTube https://www.youtube.com/ > ~/Downloads/YouTube.nativy
+  echo "== How macOS sees a .nativy file"
+  mdls -name kMDItemContentType -name kMDItemKind ~/Downloads/Twitch.nativy || true
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.fileURLWithPath(Application("System Events").homeFolder.posixPath() + "/Downloads/Twitch.nativy")); app.isNil() ? "no app opens it" : "opened by " + app.path.js' || true
+  # Finder shows the file with Nativy's icon.
+  open -R ~/Downloads/Twitch.nativy
+  shot 07-nativy-file-in-finder 3
+  # Nativy not running: it starts with the import editor.
+  open ~/Downloads/Twitch.nativy
+  shot 08-nativy-file-opens-nativy 10
+  frame Nativy
+  # Nativy running, the editor unchanged: the second file replaces it.
+  open ~/Downloads/YouTube.nativy
+  shot 09-second-file-while-running 4
+  echo "Nativy processes: $(pgrep -x nativy | wc -l | tr -d ' ')"
+else
+  echo "::warning::Nativy.app not built: no .nativy check"
+fi
+
 ls -la "$out"

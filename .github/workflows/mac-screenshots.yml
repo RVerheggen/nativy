@@ -1,5 +1,5 @@
 # Screenshots of apps made from the runtime on a real Mac (the manual Mac
-# check in NEXT_STEPS.md). Started by hand only: Actions > Mac screenshots >
+# check in NEXT_STEPS.md), and of Nativy opening a .nativy file. Started by hand only: Actions > Mac screenshots >
 # Run workflow. The pictures are the run's "mac-screenshots" artifact.
 name: Mac screenshots
 
@@ -53,7 +53,13 @@ jobs:
             spctl -a -vv "$app" 2>&1 || true
           done
 
+      # Nativy itself, for opening a .nativy file (unsigned: no certificate here).
+      - name: Build Nativy
+        run: npm run app:build -- --bundles app
+
       - name: Screenshots
+        env:
+          NATIVY_APP: ${{ github.workspace }}/src-tauri/target/release/bundle/macos/Nativy.app
         run: bash .github/scripts/mac-screenshots.sh
 
       - name: Upload the screenshots

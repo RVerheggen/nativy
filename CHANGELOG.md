@@ -2,13 +2,22 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.3.4 (2026-12-13)
 
 ### Added
-- Open a shared `.nativy` file by double-clicking it: Nativy starts, or comes to the front, with the import editor filled in. If the editor is open with changes, Nativy asks before replacing them. The installers register the file type with Nativy's icon.
+- Open a shared `.nativy` file by double-clicking it: Nativy starts, or comes to the front, with the import editor filled in. If the editor is open with changes, Nativy asks before replacing them. On Windows the files show Nativy's icon; Finder and Linux file managers name them "Nativy app settings".
 
 ### Changed
 - Starting Nativy while it already runs brings the open window to the front instead of starting a second copy.
+
+### Fixed
+- On macOS, Nativy's dialogs (the app editor among them) could open one line high, with the rest to scroll.
+
+### Development
+- Nativy needs Rust 1.94 to build, as its dependencies already did; the manifest said 1.80.
+- The end-to-end check runs an added extension on macOS 15.4 and later too, not only on Windows.
+- The filter-list download test uses an ordinary keep-alive test server, so a local proxy (such as AdGuard) can't make it fail.
+- The Mac screenshots workflow also opens a `.nativy` file with Nativy, as a double-click in Finder does.
 
 ## 0.3.3 (2026-12-12)
 

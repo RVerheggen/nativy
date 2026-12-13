@@ -1,6 +1,6 @@
 [package]
 name = "nativy"
-version = "0.3.3"
+version = "0.3.4"
 description = "From web to native. Turn websites into standalone desktop applications."
 authors = ["Nativy contributors"]
 license = "MIT"

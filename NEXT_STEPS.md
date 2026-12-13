@@ -24,7 +24,7 @@ Work happens on `main`. CI runs on every push and pull request on Windows, macOS
 ## Working here
 
 - **Ask the owner before opening windows:** the e2e (`scripts/e2e-runtime.mjs`) and launching apps take focus.
-- **Checks:** `npm run typecheck`; in `src-tauri`, `cargo clippy --no-default-features --all-targets -- -D warnings` and `cargo test --no-default-features` (MSRV 1.80); in `runtime/src-tauri`, `cargo clippy --all-targets -- -D warnings`.
+- **Checks:** `npm run typecheck`; in `src-tauri`, `cargo clippy --no-default-features --all-targets -- -D warnings` and `cargo test --no-default-features` (MSRV 1.94, what tauri-plugin-dialog needs); in `runtime/src-tauri`, `cargo clippy --all-targets -- -D warnings`.
 - **Browser preview:** `npm run dev` with the mock backend (`?empty`, `?reset`, `?update`, `?showcase`).
 
 ## Known, not yet fixed

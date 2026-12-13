@@ -5,7 +5,7 @@ description = "From web to native. Turn websites into standalone desktop applica
 authors = ["Nativy contributors"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.94"
 
 [lib]
 # The `_lib` suffix avoids a name clash with the binary on Windows (cargo#8519).

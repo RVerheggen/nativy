@@ -362,6 +362,9 @@ a {
   justify-content: flex-end;
 }
 
+.page-notice {
+  margin-bottom: var(--space-5);
+}
 .toolbar {
   display: flex;
   align-items: center;

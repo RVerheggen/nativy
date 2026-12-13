@@ -118,20 +118,22 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
       ) : (
         <>
           {(outdated.length > 0 || movable.length > 0) && (
-            <Callout icon={movable.length ? <ArrowRightLeft size={16} /> : <RefreshCw size={16} />} title={banner.title}>
-              <p>{banner.text} Close the apps first.</p>
-              <div className="row" style={{ marginTop: 8 }}>
-                <Button size="sm" variant="primary" icon={movable.length ? <ArrowRightLeft size={14} /> : <RefreshCw size={14} />} onClick={updateApps}>
-                  {banner.action}
-                </Button>
-                {/* Moving off pake-cli can't be put off (NEXT_STEPS.md, Decided). */}
-                {movable.length === 0 && (
-                  <Button size="sm" variant="ghost" onClick={putOffUpdate}>
-                    Not now
+            <div className="page-notice">
+              <Callout icon={movable.length ? <ArrowRightLeft size={16} /> : <RefreshCw size={16} />} title={banner.title}>
+                <p>{banner.text} Close the apps first.</p>
+                <div className="row" style={{ marginTop: 8 }}>
+                  <Button size="sm" variant="primary" icon={movable.length ? <ArrowRightLeft size={14} /> : <RefreshCw size={14} />} onClick={updateApps}>
+                    {banner.action}
                   </Button>
-                )}
-              </div>
-            </Callout>
+                  {/* Moving off pake-cli can't be put off (NEXT_STEPS.md, Decided). */}
+                  {movable.length === 0 && (
+                    <Button size="sm" variant="ghost" onClick={putOffUpdate}>
+                      Not now
+                    </Button>
+                  )}
+                </div>
+              </Callout>
+            </div>
           )}
           <div className="toolbar">
             <div className="input-group input-group--suffix toolbar__search">

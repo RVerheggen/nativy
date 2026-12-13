@@ -1,6 +1,6 @@
-# Nativy: where things stand (2026-12-12)
+# Nativy: where things stand (2026-12-13)
 
-The latest release is **0.3.3**. Every phase of [REWRITE_PLAN.md](REWRITE_PLAN.md) has shipped: apps are made from Nativy's own runtime (`runtime/`, from Pake V3.22.0, Pake's latest release as of 2026-12-12) in about a second, and pake-cli is gone since 0.3.0. What changed and when is in [CHANGELOG.md](CHANGELOG.md) and the git history; the decisions taken along the way are in REWRITE_PLAN.md §13.
+The latest release is **0.3.4**. Every phase of [REWRITE_PLAN.md](REWRITE_PLAN.md) has shipped: apps are made from Nativy's own runtime (`runtime/`, from Pake V3.22.0, Pake's latest release as of 2026-12-13) in about a second, and pake-cli is gone since 0.3.0. What changed and when is in [CHANGELOG.md](CHANGELOG.md) and the git history; the decisions taken along the way are in REWRITE_PLAN.md §13.
 
 Work happens on `main`. CI runs on every push and pull request on Windows, macOS and Linux, and skips changes to Markdown files and `docs/` alone. Releases follow the README's "Releases and updates"; don't push to `main` while the Release workflow runs.
 

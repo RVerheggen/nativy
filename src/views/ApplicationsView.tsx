@@ -1,29 +1,16 @@
 import { useMemo, useState, type RefObject } from "react";
-import { ArrowRightLeft, FileDown, LayoutGrid, List, Plus, RefreshCw, Search } from "lucide-react";
+import { ArrowRightLeft, LayoutGrid, List, Plus, RefreshCw, Search } from "lucide-react";
 import { ApplicationGrid, EmptyState, ShortcutHint, type AppActions } from "../components/app";
 import { Button, Callout, IconButton, Input } from "../components/controls";
 import { useStore } from "../lib/store";
 import { modKey } from "../lib/format";
-import { useToast } from "../components/overlays";
-import { APP_FILE_FILTER, canMoveToRuntime, errorMessage, type AppEntry } from "../lib/types";
+import { canMoveToRuntime, type AppEntry } from "../lib/types";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
 const LAYOUT_KEY = "nativy.layout";
 
 export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInputElement | null> }) {
   const { snapshot, navigate, openEditor, buildApp, cancelBuild, launchApp, revealApp, backend } = useStore();
-  const toast = useToast();
-  /** A `.nativy` file someone shared: the editor opens filled in, to review. */
-  const importFile = async () => {
-    const path = await backend.pickFile(APP_FILE_FILTER, "Import an app");
-    if (!path) return;
-    try {
-      const input = await backend.importAppFile(path);
-      openEditor({ mode: "create", imported: { input, file: path.split(/[\\/]/).pop() ?? path } });
-    } catch (e) {
-      toast({ tone: "error", title: "Could not import the file", text: errorMessage(e) });
-    }
-  };
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"list" | "grid">(() => (localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "list"));
   const [removing, setRemoving] = useState<AppEntry | null>(null);
@@ -98,9 +85,6 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
         </div>
         {apps.length > 0 && (
           <div className="page-header__actions">
-            <Button variant="secondary" icon={<FileDown size={16} />} onClick={() => void importFile()}>
-              Import…
-            </Button>
             <Button variant="primary" icon={<Plus size={16} />} onClick={() => openEditor({ mode: "create" })}>
               New application
             </Button>
@@ -112,14 +96,9 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
         <EmptyState
           title="Your desktop starts here."
           actions={
-            <>
-              <Button variant="primary" icon={<Plus size={16} />} onClick={() => openEditor({ mode: "create" })}>
-                Create application
-              </Button>
-              <Button variant="secondary" icon={<FileDown size={16} />} onClick={() => void importFile()}>
-                Import…
-              </Button>
-            </>
+            <Button variant="primary" icon={<Plus size={16} />} onClick={() => openEditor({ mode: "create" })}>
+              Create application
+            </Button>
           }
         >
           Create your first application by entering a website URL.

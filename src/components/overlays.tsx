@@ -25,6 +25,7 @@ export function Dialog({
   footer,
   wide,
   initialFocus,
+  headerActions,
 }: {
   open: boolean;
   onClose: () => void;
@@ -35,6 +36,8 @@ export function Dialog({
   wide?: boolean;
   /** CSS selector of the element to focus first. */
   initialFocus?: string;
+  /** Small actions beside the close button. */
+  headerActions?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -87,6 +90,7 @@ export function Dialog({
                 </div>
               )}
             </div>
+            {headerActions}
             <IconButton label="Close" size="sm" tooltip={false} onClick={onClose}>
               <X size={16} />
             </IconButton>

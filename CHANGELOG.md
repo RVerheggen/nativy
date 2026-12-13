@@ -2,6 +2,11 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Changed
+- **Import…** moved from the Applications page into the New application dialog, beside its close button. Double-clicking a `.nativy` file still opens the dialog filled in.
+
 ## 0.3.4 (2026-12-13)
 
 ### Added

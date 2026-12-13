@@ -16,12 +16,13 @@ import {
   describedBy,
   type FieldMessage,
 } from "../components/controls";
-import { ConfirmDialog, Dialog } from "../components/overlays";
+import { ConfirmDialog, Dialog, useToast } from "../components/overlays";
 import { GROUPS, OPTIONS, changedCount, isHalfWidth, optionsByGroup, platformBadge, type GroupId, type OptionDef } from "../lib/options";
 import { useStore } from "../lib/store";
 import { suggestName } from "../lib/format";
 import { checkInput, normalizeWebUrl } from "../lib/validation";
 import {
+  APP_FILE_FILTER,
   DEFAULT_OPTIONS,
   errorMessage,
   isBackendError,
@@ -91,6 +92,18 @@ export function AppEditorDialog() {
   const os = snapshot.platform.os;
   const editing = editor?.mode === "edit" ? snapshot.apps.find((a) => a.id === editor.id) ?? null : null;
   const imported = editor?.mode === "create" ? editor.imported ?? null : null;
+  const toast = useToast();
+  /** A `.nativy` file someone shared fills the form in, to review. */
+  const importFile = async () => {
+    const path = await backend.pickFile(APP_FILE_FILTER, "Import an app");
+    if (!path) return;
+    try {
+      const input = await backend.importAppFile(path);
+      openEditor({ mode: "create", imported: { input, file: path.split(/[\\/]/).pop() ?? path } });
+    } catch (e) {
+      toast({ tone: "error", title: "Could not import the file", text: errorMessage(e) });
+    }
+  };
   const risks = useMemo(() => (imported ? importRisks(imported.input) : []), [imported]);
   const open = editor !== null;
 
@@ -301,6 +314,13 @@ export function AppEditorDialog() {
             : "Enter a website and a name. Everything else is optional."
       }
       initialFocus="#app-url"
+      headerActions={
+        !editing && (
+          <Button variant="ghost" size="sm" icon={<FileDown size={14} />} onClick={() => void importFile()}>
+            Import…
+          </Button>
+        )
+      }
       footer={
         <>
           <div className="dialog__footer-left">

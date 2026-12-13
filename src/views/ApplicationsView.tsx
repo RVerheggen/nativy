@@ -8,12 +8,15 @@ import { canMoveToRuntime, type AppEntry } from "../lib/types";
 import { RemoveAppDialog } from "./RemoveAppDialog";
 
 const LAYOUT_KEY = "nativy.layout";
+/** The runtime version whose Update apps banner was put off with Not now. */
+const RUNTIME_PUT_OFF_KEY = "nativy.runtimeUpdatePutOff";
 
 export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInputElement | null> }) {
   const { snapshot, navigate, openEditor, buildApp, cancelBuild, launchApp, revealApp, backend } = useStore();
   const [query, setQuery] = useState("");
   const [layout, setLayout] = useState<"list" | "grid">(() => (localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "list"));
   const [removing, setRemoving] = useState<AppEntry | null>(null);
+  const [putOff, setPutOff] = useState(() => localStorage.getItem(RUNTIME_PUT_OFF_KEY));
   const apps = snapshot.apps;
   const mod = modKey(snapshot.platform.os);
 
@@ -40,8 +43,17 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
   // Apps already building or waiting to build are left out.
   const waiting = (a: AppEntry) => snapshot.building?.appId === a.id || snapshot.queue.includes(a.id);
   // Apps made from another runtime than the one this Nativy brings: its
-  // version ends in a hash of the runtime's source, so any change counts.
-  const outdated = apps.filter((a) => a.lastBuild?.ok && a.lastBuild.runtime && a.lastBuild.runtimeVersion !== snapshot.runtimeVersion && !waiting(a));
+  // version ends in a hash of the runtime's source, so any change counts,
+  // even one for another system. Not now hides them until the next runtime;
+  // each app's page still builds it again.
+  const outdated =
+    putOff === snapshot.runtimeVersion
+      ? []
+      : apps.filter((a) => a.lastBuild?.ok && a.lastBuild.runtime && a.lastBuild.runtimeVersion !== snapshot.runtimeVersion && !waiting(a));
+  const putOffUpdate = () => {
+    localStorage.setItem(RUNTIME_PUT_OFF_KEY, snapshot.runtimeVersion);
+    setPutOff(snapshot.runtimeVersion);
+  };
   // Apps built with pake-cli before 0.3.0.
   const movable = apps.filter((a) => !waiting(a) && canMoveToRuntime(a));
   const updateApps = () => {
@@ -112,6 +124,12 @@ export function ApplicationsView({ searchRef }: { searchRef: RefObject<HTMLInput
                 <Button size="sm" variant="primary" icon={movable.length ? <ArrowRightLeft size={14} /> : <RefreshCw size={14} />} onClick={updateApps}>
                   {banner.action}
                 </Button>
+                {/* Moving off pake-cli can't be put off (NEXT_STEPS.md, Decided). */}
+                {movable.length === 0 && (
+                  <Button size="sm" variant="ghost" onClick={putOffUpdate} style={{ marginLeft: 8 }}>
+                    Not now
+                  </Button>
+                )}
               </div>
             </Callout>
           )}

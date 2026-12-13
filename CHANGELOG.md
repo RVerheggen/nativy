@@ -4,6 +4,9 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 
 ## Unreleased
 
+### Added
+- **Not now** on the Applications page's "older runtime" notice hides it until Nativy brings another runtime. Any change to the runtime raises the notice, also one that only matters on another system; each app's page still builds it again from the current runtime.
+
 ### Changed
 - **Import…** moved from the Applications page into the New application dialog, beside its close button. Double-clicking a `.nativy` file still opens the dialog filled in.
 

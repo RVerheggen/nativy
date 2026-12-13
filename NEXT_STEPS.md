@@ -20,6 +20,7 @@ Work happens on `main`. CI runs on every push and pull request on Windows, macOS
 - **Export** (owner, 2026-12-13): website apps only, as a `.nativy` settings file. Not now: exporting apps made from local files (only if people ask), a portable app, a self-installing app.
 - **No extension settings page** (owner, 2026-12-13). Pake's runtime can carry an extension's own settings into a built app through a hidden `pake-settings.html` in the extension's folder (`runtime/.../extensions/settings.rs`), but no Pake release writes that page; Pake found it unreliable on Windows. Nativy needs none: each build copies an extension to the same folder, which macOS names it after and Windows identifies it by, so its settings survive a rebuild. Revisit if exports ever carry extensions.
 - **Move to the new runtime** can't be dismissed while an app is still built with pake-cli.
+- **Update apps for a newer runtime can be put off** (owner, 2026-12-13): **Not now** hides it until the runtime changes again. The version stays a hash of the whole runtime source, so a change for another system (a macOS-only fix) also raises it; a hash per system would have to read Rust `cfg` attributes, which is fragile.
 
 ## Working here
 

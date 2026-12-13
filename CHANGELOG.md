@@ -2,7 +2,7 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.3.5 (2026-12-13)
 
 ### Added
 - **Not now** on the Applications page's "older runtime" notice hides it until Nativy brings another runtime. Any change to the runtime raises the notice, also one that only matters on another system; each app's page still builds it again from the current runtime.

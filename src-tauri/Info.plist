@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged by Tauri into Nativy.app's Info.plist. The .nativy document type
+     as bundle.fileAssociations writes it, plus CFBundleTypeIconSystemGenerated,
+     which Tauri doesn't offer: without it Finder shows .nativy files with a
+     plain document icon instead of one made from Nativy's. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Nativy app settings</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>nativy</string>
+      </array>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>app.nativy.desktop.settings</string>
+      </array>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeIconSystemGenerated</key>
+      <true/>
+    </dict>
+  </array>
+</dict>
+</plist>

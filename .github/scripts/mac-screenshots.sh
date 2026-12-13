@@ -105,9 +105,16 @@ if [ -d "$NATIVY_APP" ]; then
   echo "== How macOS sees a .nativy file"
   mdls -name kMDItemContentType -name kMDItemKind ~/Downloads/Twitch.nativy || true
   osascript -l JavaScript -e 'ObjC.import("AppKit"); const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.fileURLWithPath(Application("System Events").homeFolder.posixPath() + "/Downloads/Twitch.nativy")); app.isNil() ? "no app opens it" : "opened by " + app.path.js' || true
-  # Finder shows the file with Nativy's icon.
+  # Finder shows the file with an icon made from Nativy's; the icon macOS
+  # gives the file is also saved on its own, large.
   open -R ~/Downloads/Twitch.nativy
+  osascript -e 'tell application "Finder" to set current view of front Finder window to icon view' >/dev/null 2>&1 || true
   shot 07-nativy-file-in-finder 3
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); const home = Application("System Events").homeFolder.posixPath();
+    const icon = $.NSWorkspace.sharedWorkspace.iconForFile(home + "/Downloads/Twitch.nativy"); icon.size = $.NSMakeSize(256, 256);
+    const rep = $.NSBitmapImageRep.imageRepWithData(icon.TIFFRepresentation);
+    rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).writeToFileAtomically(home + "/nativy-file-icon.png", true)' >/dev/null 2>&1 &&
+    cp ~/nativy-file-icon.png "$out/07b-nativy-file-icon.png" && echo "saved 07b-nativy-file-icon" || echo "::warning::could not save the file icon"
   # Nativy not running: it starts with the import editor.
   open ~/Downloads/Twitch.nativy
   shot 08-nativy-file-opens-nativy 10

@@ -1268,7 +1268,10 @@ a {
   font-size: var(--text-xs);
 }
 .dialog__body {
-  flex: 1;
+  /* From the content's height, shrinking to scroll: with `flex: 1` (a basis
+     of 0) WebKit sizes the dialog, which only has a max-height, as if the
+     body were empty. */
+  flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: 0 var(--space-5) var(--space-5);

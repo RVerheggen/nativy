@@ -35,6 +35,9 @@ pub fn run() {
             opened::bring_to_front(handle);
             opened::add(handle, opened::files_in(args, std::path::Path::new(&cwd)));
         }))
+        // Here, not in setup: macOS hands over a file opened at launch
+        // (RunEvent::Opened) before Ready, when setup runs.
+        .manage(opened::Opened::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -49,7 +52,6 @@ pub fn run() {
                 filterlists::refresh_soon(filterlists::dir(&state.paths.data_dir));
             }
             app.manage(state);
-            app.manage(opened::Opened::default());
             let cwd = std::env::current_dir().unwrap_or_default();
             opened::add(app.handle(), opened::files_in(std::env::args(), &cwd));
             Ok(())

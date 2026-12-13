@@ -12,6 +12,7 @@ mod linuxapp;
 mod loginitem;
 mod macapp;
 mod macsign;
+mod mainwindow;
 mod models;
 mod oldcopies;
 mod opened;
@@ -54,6 +55,8 @@ pub fn run() {
             app.manage(state);
             let cwd = std::env::current_dir().unwrap_or_default();
             opened::add(app.handle(), opened::files_in(std::env::args(), &cwd));
+            // Created hidden: shrunk to a small screen first, then shown.
+            mainwindow::fit_and_show(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

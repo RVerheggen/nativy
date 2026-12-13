@@ -1,14 +1,19 @@
 name: CI
 
 on:
-  # Changes to Markdown and docs/ alone build nothing: nothing compiles them
-  # in (the update dialog fetches CHANGELOG.md from GitHub, and the Release
-  # workflow checks the notes itself).
+  # Skipped when a push changes only files listed here:
+  # - Markdown and docs/: nothing compiles them in (the update dialog fetches
+  #   CHANGELOG.md from GitHub, and the Release workflow checks the notes).
+  # - branding/ and spike/: sources and experiments no build reads.
+  # - Nativy's own screens (src/ and the frontend's config): the Frontend
+  #   workflow (frontend.yml) typechecks and builds them in a minute, and
+  #   nothing this one tests depends on them.
+  # A push that also changes anything else runs this in full.
   push:
     branches: [main]
-    paths-ignore: ["**/*.md", "docs/**"]
+    paths-ignore: ["**/*.md", "docs/**", "branding/**", "spike/**", "src/**", "public/**", "index.html", "vite.config.ts", "tsconfig.json"]
   pull_request:
-    paths-ignore: ["**/*.md", "docs/**"]
+    paths-ignore: ["**/*.md", "docs/**", "branding/**", "spike/**", "src/**", "public/**", "index.html", "vite.config.ts", "tsconfig.json"]
   workflow_dispatch:
 
 concurrency:

@@ -1,0 +1,39 @@
+# The quick check for Nativy's own screens (React and CSS under src/): the
+# typecheck and the frontend build, on Linux, in about a minute. CI (ci.yml)
+# skips pushes that change only these files: nothing it tests (Rust, the
+# runtime, the made apps) depends on them. A push that also changes anything
+# else runs both.
+name: Frontend
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "public/**", "index.html", "vite.config.ts", "tsconfig.json"]
+  pull_request:
+    paths: ["src/**", "public/**", "index.html", "vite.config.ts", "tsconfig.json"]
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Typecheck and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Typecheck and build the frontend
+        run: npm run build

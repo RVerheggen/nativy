@@ -10,6 +10,9 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 ### Changed
 - **Import…** moved from the Applications page into the New application dialog, beside its close button. Double-clicking a `.nativy` file still opens the dialog filled in.
 
+### Development
+- CI's full run on Windows, macOS and Linux skips pushes that change only Nativy's screens (`src/` and the frontend's config), `branding/` or `spike/`. A new Frontend workflow typechecks and builds the screens in about a minute.
+
 ## 0.3.4 (2026-12-13)
 
 ### Added

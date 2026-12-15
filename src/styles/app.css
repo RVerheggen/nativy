@@ -623,6 +623,70 @@ a {
   background: var(--color-surface);
   color: var(--color-foreground);
 }
+/* The opened list, in the look of .menu. Still a native select, so keyboard,
+   type-ahead and screen readers are the browser's. Webviews without
+   base-select keep the system's own list. */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) {
+    appearance: base-select;
+  }
+  .select {
+    align-items: center;
+  }
+  .select::picker-icon {
+    display: none;
+  }
+  .select:open {
+    border-color: var(--color-primary);
+  }
+  .select::picker(select) {
+    /* Below the field, above only when it does not fit; the browser's own
+       rule picks the side with the most room, and its max-height shrinks the
+       list into the space below instead of moving it. */
+    position-try-order: normal;
+    max-height: 240px;
+    margin: 4px 0;
+    padding: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-foreground);
+    box-shadow: var(--shadow-popover);
+  }
+  .select:open::picker(select) {
+    animation: menu-in var(--dur-dropdown) var(--ease-out);
+  }
+  .select option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 32px;
+    padding: 0 var(--space-2);
+    border-radius: 6px;
+    background: none;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+  .select option:hover,
+  .select option:focus-visible {
+    outline: none;
+    background: var(--color-surface-hover);
+  }
+  .select option:checked {
+    font-weight: 500;
+  }
+  .select option::checkmark {
+    content: "";
+    order: 1;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-left: auto;
+    background: var(--color-primary);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+}
 
 .input-group {
   position: relative;

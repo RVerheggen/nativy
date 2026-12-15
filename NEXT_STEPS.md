@@ -1,6 +1,6 @@
-# Nativy: where things stand (2026-12-14)
+# Nativy: where things stand (2026-12-15)
 
-The latest release is **0.3.6**. Every phase of [REWRITE_PLAN.md](REWRITE_PLAN.md) has shipped: apps are made from Nativy's own runtime (`runtime/`, from Pake V3.22.0, Pake's latest release as of 2026-12-13) in about a second, and pake-cli is gone since 0.3.0. What changed and when is in [CHANGELOG.md](CHANGELOG.md) and the git history; the decisions taken along the way are in REWRITE_PLAN.md §13.
+The latest release is **0.3.7**. Every phase of [REWRITE_PLAN.md](REWRITE_PLAN.md) has shipped: apps are made from Nativy's own runtime (`runtime/`, from Pake V3.22.0, Pake's latest release as of 2026-12-13) in about a second, and pake-cli is gone since 0.3.0. What changed and when is in [CHANGELOG.md](CHANGELOG.md) and the git history; the decisions taken along the way are in REWRITE_PLAN.md §13.
 
 Work happens on `main`. CI (`ci.yml`) builds and tests every push and pull request on Windows, macOS and Linux, unless it changes only Markdown, `docs/`, `branding/`, `spike/` or Nativy's own screens (`src/` and the frontend's config). Those screens get the Frontend workflow instead (`frontend.yml`: typecheck and build on Linux, about a minute). Releases follow the README's "Releases and updates"; don't push to `main` while the Release workflow runs.
 
@@ -30,6 +30,7 @@ Work happens on `main`. CI (`ci.yml`) builds and tests every push and pull reque
 
 ## Known, not yet fixed
 
+- GitHub sometimes has no free macOS runner: the job is cancelled after 15 minutes with "not acquired by Runner" (twice on 2026-12-15). Nothing is wrong with the code; `gh run rerun <id> --failed` reruns only that job, in CI and in the Release workflow.
 - Three `invoke.rs` tests carried over from Pake fail on this PC only; unmodified Pake fails them here too.
 - Nativy started from Claude's shell runs in the desktop app's sandbox: AppData and HKCU writes are redirected.
 - AdGuard on this PC rewrites Content-Security-Policy headers and `<meta>` policies to allow inline styles, even on localhost; the e2e page sets its policy from script for that reason. It also sits between test clients and local test servers: a test server must behave like an ordinary keep-alive server (see `filterlists::tests::publisher`). Even so, `lists_download_once_then_only_when_changed` once failed five runs in a row here (the forced check got a 200), then passed 15 of 15; CI never fails it.

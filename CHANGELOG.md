@@ -2,7 +2,7 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.3.7 (2026-12-15)
 
 ### Changed
 - Dropdowns in the app editor open a list in Nativy's own style, in light and dark, instead of the system's. This needs a recent WebView2; where the webview cannot style the list, the system's own still opens.

@@ -2,7 +2,7 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
-## Unreleased
+## 0.3.8 (2026-12-21)
 
 ### Fixed
 - An app whose address moves for good to another site, such as a company address that now sends you to its supplier's portal, lost Ctrl+W, Ctrl+Q, Ctrl+L, zoom, downloads and notifications on all its pages: it trusted only the address's own site. Nativy now notices a permanent redirect when it makes the app, and the app trusts the site it leads to as well. Temporary redirects, such as to a sign-in page, are not followed. Apps need **Update apps** for this.

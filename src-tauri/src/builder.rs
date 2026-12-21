@@ -397,7 +397,7 @@ async fn begin(handle: &AppHandle, app_id: &str) -> AppResult<()> {
         notes.push(format!("[nativy] Address: {} goes to {address}, so the app opens there.", app.url));
     }
     if let Some(moved_to) = &landing.moved_to {
-        notes.push(format!("[nativy] Address: {} moved for good to {moved_to}; the app trusts that site too.", app.url));
+        notes.push(format!("[nativy] Address: {} moved for good to {moved_to}; the app trusts that domain too.", app.url));
     }
     start(handle, app_id, &landing, &notes)?;
     Ok(())

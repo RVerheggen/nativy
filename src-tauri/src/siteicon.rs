@@ -239,8 +239,8 @@ pub struct Landing {
     /// redirects, such as to a sign-in or consent page, are not followed.
     pub address: Option<String>,
     /// Where the address permanently redirects (301 or 308), when the app's
-    /// runtime would not trust that site by itself: it trusts it too (the
-    /// runtime's `moved_to`). "app.example.com" moved for good to
+    /// runtime would not trust that site by itself: it trusts it too, with
+    /// every name under its registrable domain (the runtime's `moved_to`). "app.example.com" moved for good to
     /// "portal.example.net", where all the app's pages are. Only redirects at
     /// the start of the chain count: a temporary one, to a sign-in page or a
     /// session's address, is the site's moment, not its new address.

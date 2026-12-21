@@ -5,7 +5,7 @@ All notable changes to Nativy. Each release has one `## x.y.z (date)` section; t
 ## 0.3.8 (2026-12-21)
 
 ### Fixed
-- An app whose address moves for good to another site, such as a company address that now sends you to its supplier's portal, lost Ctrl+W, Ctrl+Q, Ctrl+L, zoom, downloads and notifications on all its pages: it trusted only the address's own site. Nativy now notices a permanent redirect when it makes the app, and the app trusts the site it leads to as well. Temporary redirects, such as to a sign-in page, are not followed. Apps need **Update apps** for this.
+- An app whose address moves for good to another site, such as a company address that now sends you to its supplier's portal, lost Ctrl+W, Ctrl+Q, Ctrl+L, zoom, downloads and notifications on all its pages: it trusted only the address's own site. Nativy now notices a permanent redirect when it makes the app, and the app also trusts the domain it leads to, with all the names under it (a portal, its sign-in page, its other modules). Temporary redirects, such as to a sign-in page, are not followed. Apps need **Update apps** for this.
 
 ## 0.3.7 (2026-12-15)
 

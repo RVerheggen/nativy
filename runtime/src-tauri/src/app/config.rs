@@ -44,10 +44,12 @@ pub struct WindowConfig {
     #[serde(default)]
     pub internal_url_regex: String,
     /// Nativy: where `url` permanently redirects (301 or 308) when that is
-    /// another site, as found when the app was made. Its site gets IPC as
-    /// `url`'s does: an address such as `app.example.com` that moved
-    /// to `portal.example.net` otherwise lost Ctrl+W, zoom, downloads and
-    /// notifications on all the app's pages. Empty when it did not move.
+    /// another site, as found when the app was made. Its whole registrable
+    /// domain gets IPC: an address such as `app.example.com` that moved to
+    /// `portal.example.net` otherwise lost Ctrl+W, zoom, downloads and
+    /// notifications on all the app's pages, which spread over
+    /// `portal.`, `account.` and other names under `example.net`. Empty when
+    /// the address did not move.
     #[serde(default)]
     pub moved_to: String,
     #[serde(default)]
@@ -231,12 +233,12 @@ impl PakeConfig {
             .iter()
             .filter(|window| window.url_type == "web")
         {
-            add_site_origins(&mut origins, &window.url)?;
+            add_site_origins(&mut origins, &window.url, false)?;
             // A moved-to address that is not a plain web origin is left out
             // rather than taking the app's own address down with it.
             if !window.moved_to.is_empty() {
                 let mut moved = Vec::new();
-                if add_site_origins(&mut moved, &window.moved_to).is_ok() {
+                if add_site_origins(&mut moved, &window.moved_to, true).is_ok() {
                     for origin in moved {
                         if !origins.contains(&origin) {
                             origins.push(origin);
@@ -261,10 +263,13 @@ impl PakeConfig {
 }
 
 /// Adds the origins `address` grants IPC to (see `site_origins`), or fails
-/// when it is not a literal HTTP or HTTPS origin.
+/// when it is not a literal HTTP or HTTPS origin. `whole_domain` grants from
+/// its registrable domain down (`portal.example.net` grants `example.net`
+/// and every name under it), still never past a public suffix.
 fn add_site_origins(
     origins: &mut Vec<String>,
     address: &str,
+    whole_domain: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let url = Url::parse(address)?;
     let host = url.host_str().ok_or("Remote IPC requires a hostname")?;
@@ -281,7 +286,11 @@ fn add_site_origins(
         .port()
         .map(|port| format!(":{port}"))
         .unwrap_or_default();
-    for origin in site_origins(url.scheme(), host, &port) {
+    let registrable = whole_domain
+        .then(|| psl::domain_str(host))
+        .flatten()
+        .filter(|domain| host.parse::<std::net::Ipv4Addr>().is_err() && !host.ends_with('.') && *domain != host);
+    for origin in site_origins(url.scheme(), registrable.unwrap_or(host), &port) {
         origin.parse::<RemoteUrlPattern>()?;
         if !origins.contains(&origin) {
             origins.push(origin);
@@ -694,27 +703,45 @@ mod tests {
 
     #[test]
     fn remote_ipc_covers_the_site_the_address_moved_to() {
-        // app.example.com answers 308 with portal.example.net, where
-        // the app's pages are. The moved-to site is granted as the address
-        // is: itself and below, never its parent or siblings, so the sign-in
-        // on account.example.net stays without IPC.
+        // app.example.com answers 308 with portal.example.net; the app's
+        // pages are on portal., pm. and account.example.net. The move grants
+        // its whole registrable domain; the address keeps its own narrower
+        // grant, so example.com and its other names get nothing.
         let mut config = config_for("https://app.example.com/");
         config.windows[0].moved_to = "https://portal.example.net/?t=1".into();
         let acl = resolve(&config);
         for url in [
             "https://app.example.com/",
             "https://portal.example.net/home",
-            "https://eu.portal.example.net/",
+            "https://pm.example.net/",
+            "https://account.example.net/signin",
+            "https://example.net/",
         ] {
             assert!(allows(&acl, "set_zoom", "pake", Some(url)), "denied {url}");
         }
         for url in [
-            "https://account.example.net/signin",
-            "https://example.net/",
-            "https://portal.example.net.evil.com/",
+            "http://pm.example.net/",
+            "https://example.net.evil.com/",
+            "https://notexample.net/",
             "https://example.com/",
+            "https://www.example.com/",
         ] {
             assert!(!allows(&acl, "set_zoom", "pake", Some(url)), "allowed {url}");
+        }
+
+        // Never past a public suffix: a move to a GitHub Pages site grants
+        // that user's site, not every user's; a move to an IP address or a
+        // single-label host grants exactly that.
+        for (moved, granted, denied) in [
+            ("https://user.github.io/app", "https://user.github.io/x", "https://other.github.io/"),
+            ("https://www.bbc.co.uk/", "https://news.bbc.co.uk/", "https://itv.co.uk/"),
+            ("http://10.0.0.5:8080/", "http://10.0.0.5:8080/x", "http://10.0.0.6:8080/"),
+            ("http://intranet/", "http://intranet/x", "http://other/"),
+        ] {
+            config.windows[0].moved_to = moved.into();
+            let acl = resolve(&config);
+            assert!(allows(&acl, "set_zoom", "pake", Some(granted)), "{moved}: denied {granted}");
+            assert!(!allows(&acl, "set_zoom", "pake", Some(denied)), "{moved}: allowed {denied}");
         }
 
         // A moved-to value that is no web origin is left out; the app keeps its own.

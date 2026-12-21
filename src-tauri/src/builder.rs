@@ -65,10 +65,10 @@ pub fn validate_for_build(state: &AppState, app: &AppEntry, os: &str) -> AppResu
     Ok(())
 }
 
-/// `address`, when given, is the address the app is built to open instead
-/// of the one saved (see `siteicon::landing_address`).
+/// `landing` is what the app's address does (see `siteicon::Landing`): an
+/// address to open instead of the one saved, a site to trust too.
 /// `notes` are lines of Nativy's own for the log, shown once it starts.
-pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>, notes: &[String]) -> AppResult<AppEntry> {
+pub fn start(handle: &AppHandle, app_id: &str, landing: &siteicon::Landing, notes: &[String]) -> AppResult<AppEntry> {
     let state = handle.state::<AppState>();
     let os = std::env::consts::OS;
     if state.active().is_some() {
@@ -77,7 +77,7 @@ pub fn start(handle: &AppHandle, app_id: &str, address: Option<&str>, notes: &[S
     let app = state.app(app_id)?;
     validate_for_build(&state, &app, os)?;
     let runtime = runtime_for(handle).map_err(|m| AppError::new("NO_RUNTIME", m))?;
-    make_from_runtime(handle, &app, address, &runtime, notes)
+    make_from_runtime(handle, &app, landing, &runtime, notes)
 }
 
 /// Tell the user a build ended, when Nativy is in the background.
@@ -133,7 +133,7 @@ pub fn runtime_places(handle: &AppHandle) -> AppResult<runtimeapp::Places> {
 fn make_from_runtime(
     handle: &AppHandle,
     app: &AppEntry,
-    address: Option<&str>,
+    landing: &siteicon::Landing,
     runtime: &Path,
     notes: &[String],
 ) -> AppResult<AppEntry> {
@@ -148,7 +148,7 @@ fn make_from_runtime(
         }
         *active = Some(ActiveBuild { app_id: app.id.clone(), started_at });
     }
-    let made = make_in_slot(handle, app, address, runtime, notes, &places, started_at);
+    let made = make_in_slot(handle, app, landing, runtime, notes, &places, started_at);
     state.end_build();
     made
 }
@@ -156,7 +156,7 @@ fn make_from_runtime(
 fn make_in_slot(
     handle: &AppHandle,
     app: &AppEntry,
-    address: Option<&str>,
+    landing: &siteicon::Landing,
     runtime: &Path,
     notes: &[String],
     places: &runtimeapp::Places,
@@ -194,7 +194,7 @@ fn make_in_slot(
         log_note(handle, &app.id, note);
     }
 
-    let target = match address {
+    let target = match &landing.address {
         Some(address) => AppEntry { url: address.to_string(), ..app.clone() },
         None => app.clone(),
     };
@@ -204,7 +204,7 @@ fn make_in_slot(
         let _ = handle.emit(EVENT_LOG, BuildLogEvent { app_id: app.id.clone(), line });
     };
     let mut log = log;
-    let made = runtimeapp::create(&target, runtime, Some(&icon), places, &mut log);
+    let made = runtimeapp::create(&target, landing.moved_to.as_deref(), runtime, Some(&icon), places, &mut log);
     // A pake-cli app moving to the runtime keeps its sign-ins.
     if made.is_ok() {
         crate::appdata::carry_over_profile(handle, app, &mut log);
@@ -384,19 +384,22 @@ async fn begin(handle: &AppHandle, app_id: &str) -> AppResult<()> {
             Err(e) => format!("[nativy] Icon: none found ({}), using the monogram.", e.message),
         });
     }
-    let address = match app.source {
-        SourceKind::Web => siteicon::landing_address(&app.url).await,
-        SourceKind::Local => None,
+    let landing = match app.source {
+        SourceKind::Web => siteicon::landing(&app.url).await,
+        SourceKind::Local => siteicon::Landing::default(),
     };
     // It runs now, so it no longer waits; unless it was taken out meanwhile.
     if !dequeue(handle, app_id) {
         return Err(AppError::new("DEQUEUED", "Taken out of the queue."));
     }
     let mut notes: Vec<String> = note.into_iter().collect();
-    if let Some(address) = &address {
+    if let Some(address) = &landing.address {
         notes.push(format!("[nativy] Address: {} goes to {address}, so the app opens there.", app.url));
     }
-    start(handle, app_id, address.as_deref(), &notes)?;
+    if let Some(moved_to) = &landing.moved_to {
+        notes.push(format!("[nativy] Address: {} moved for good to {moved_to}; the app trusts that site too.", app.url));
+    }
+    start(handle, app_id, &landing, &notes)?;
     Ok(())
 }
 

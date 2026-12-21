@@ -497,6 +497,7 @@ fn remove_unless_running(path: &Path, name: &str) -> Result<(), String> {
 /// `log` receives a line for each step worth knowing.
 pub fn create(
     app: &AppEntry,
+    moved_to: Option<&str>,
     runtime: &Path,
     icon: Option<&Path>,
     places: &Places,
@@ -511,9 +512,9 @@ pub fn create(
         None => None,
     };
     let made = match places.os {
-        "windows" => create_windows(app, runtime, icon, square.as_ref(), places, &mut log),
-        "macos" => create_macos(app, runtime, square.as_ref(), places, &mut log),
-        _ => create_linux(app, runtime, square.as_ref(), places, &mut log),
+        "windows" => create_windows(app, moved_to, runtime, icon, square.as_ref(), places, &mut log),
+        "macos" => create_macos(app, moved_to, runtime, square.as_ref(), places, &mut log),
+        _ => create_linux(app, moved_to, runtime, square.as_ref(), places, &mut log),
     }?;
     // Open at sign-in: the item names the new path, also of a renamed app.
     let executable = match places.os {
@@ -530,15 +531,15 @@ pub fn create(
 }
 
 /// What every platform puts in the app's `nativy` folder: its settings, page
-/// code, icons and, for a local app, its pages. `licence_dir` receives the
-/// runtime's licence and notice (GPL-3.0: they go with every copy).
+/// code, icons and, for a local app, its pages. The folder above it receives
+/// the runtime's licence and notice (GPL-3.0: they go with every copy).
 fn write_config(
     app: &AppEntry,
+    moved_to: Option<&str>,
     places: &Places,
     config_dir: &Path,
     square: Option<&crate::appicons::Square>,
     runtime: &Path,
-    licence_dir: &Path,
     log: &mut impl FnMut(String),
 ) -> Result<(), String> {
     std::fs::create_dir_all(config_dir).map_err(|e| format!("cannot create {}: {e}", config_dir.display()))?;
@@ -567,6 +568,10 @@ fn write_config(
         log(format!("[nativy] Extensions: {}", added.join(", ")));
     }
     let mut settings = app_json(app, tray, places.os);
+    // Its address moved for good to another site (`siteicon::Landing`).
+    if let (SourceKind::Web, Some(moved_to)) = (app.source, moved_to) {
+        settings["config"]["windows"][0]["moved_to"] = json!(moved_to);
+    }
     // Blocking reads the lists from Nativy's cache, kept fresh for every app.
     if let (false, Some(filters)) = (blocking_groups(&app.options).is_empty(), &places.filters) {
         settings["config"]["content_blocking_lists"] = json!(filters);
@@ -584,7 +589,7 @@ fn write_config(
         }
     }
     let _ = std::fs::remove_file(config_dir.join("last-error.txt"));
-    if let Some(from) = runtime.parent() {
+    if let (Some(from), Some(licence_dir)) = (runtime.parent(), config_dir.parent()) {
         for file in ["LICENSE.txt", "NOTICE.md"] {
             if from.join(file).is_file() {
                 let _ = std::fs::copy(from.join(file), licence_dir.join(file));
@@ -596,6 +601,7 @@ fn write_config(
 
 fn create_windows(
     app: &AppEntry,
+    moved_to: Option<&str>,
     runtime: &Path,
     icon: Option<&Path>,
     square: Option<&crate::appicons::Square>,
@@ -643,7 +649,7 @@ fn create_windows(
         }
     }
     std::fs::rename(&staged, &exe).map_err(|e| format!("cannot install {}: {e}", exe.display()))?;
-    write_config(app, places, &dir.join("nativy"), square, runtime, &dir, log)?;
+    write_config(app, moved_to, places, &dir.join("nativy"), square, runtime, log)?;
 
     let size_bytes = std::fs::metadata(&exe).map(|m| m.len()).unwrap_or(0);
     let shortcut = shortcut_path(places, &stem, &record);
@@ -710,6 +716,7 @@ fn copy_executable(runtime: &Path, to: &Path) -> Result<(), String> {
 
 fn create_macos(
     app: &AppEntry,
+    moved_to: Option<&str>,
     runtime: &Path,
     square: Option<&crate::appicons::Square>,
     places: &Places,
@@ -745,7 +752,7 @@ fn create_macos(
         };
         std::fs::write(contents.join("Info.plist"), crate::macapp::info_plist(app, &stem, icon)).map_err(|e| e.to_string())?;
         std::fs::write(contents.join("PkgInfo"), "APPL????").map_err(|e| e.to_string())?;
-        write_config(app, places, &resources.join("nativy"), square, runtime, &resources, log)?;
+        write_config(app, moved_to, places, &resources.join("nativy"), square, runtime, log)?;
         let entitlements = staging.join("entitlements.plist");
         std::fs::write(&entitlements, crate::macapp::entitlements(app)).map_err(|e| e.to_string())?;
         crate::macapp::sign(&staged, &entitlements, places.signing.as_deref(), log)
@@ -780,6 +787,7 @@ const LINUX_ICON_SIZES: [u32; 6] = [32, 48, 64, 128, 256, 512];
 
 fn create_linux(
     app: &AppEntry,
+    moved_to: Option<&str>,
     runtime: &Path,
     square: Option<&crate::appicons::Square>,
     places: &Places,
@@ -797,7 +805,7 @@ fn create_linux(
         return Err(format!("{} is open. Close it, then try again.", app.name));
     }
     std::fs::rename(&staged, &exe).map_err(|e| format!("cannot install {}: {e}", exe.display()))?;
-    write_config(app, places, &dir.join("nativy"), square, runtime, &dir, log)?;
+    write_config(app, moved_to, places, &dir.join("nativy"), square, runtime, log)?;
 
     // The menu entry and its icon.
     for size in LINUX_ICON_SIZES {
@@ -1024,9 +1032,28 @@ mod tests {
         }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
         std::fs::write(root.join("filters/state.json"), format!("{{\"checked\":{now},\"lists\":{{}}}}")).unwrap();
-        create(&a, &runtime, Some(&icon), &places, |_| {}).unwrap();
+        create(&a, None, &runtime, Some(&icon), &places, |_| {}).unwrap();
         let written: Value = serde_json::from_str(&std::fs::read_to_string(places.app_dir(&a).join("nativy/app.json")).unwrap()).unwrap();
         assert_eq!(PathBuf::from(written["config"]["content_blocking_lists"].as_str().unwrap()), root.join("filters"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_address_that_moved_for_good_writes_its_new_site() {
+        let root = temp("moved-to");
+        let (runtime, icon) = fake_runtime(&root);
+        let places = Places::in_folder("linux", &root);
+        let a = app();
+        let written = |moved: Option<&str>| -> Value {
+            create(&a, moved, &runtime, Some(&icon), &places, |_| {}).unwrap();
+            serde_json::from_str(&std::fs::read_to_string(places.app_dir(&a).join("nativy/app.json")).unwrap()).unwrap()
+        };
+        let window = written(Some("https://portal.example.net/?t=1"))["config"]["windows"][0].clone();
+        assert_eq!(window["moved_to"], "https://portal.example.net/?t=1");
+        // The app still opens its own address.
+        assert_eq!(window["url"], "https://twitch.tv/");
+        // Made again after the site stopped redirecting: gone.
+        assert!(written(None)["config"]["windows"][0].get("moved_to").is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1169,7 +1196,7 @@ mod tests {
         let (runtime, icon) = fake_runtime(&root);
         let places = Places::in_folder("linux", &root);
         let mut a = app();
-        let made = create(&a, &runtime, Some(&icon), &places, |_| {}).unwrap();
+        let made = create(&a, None, &runtime, Some(&icon), &places, |_| {}).unwrap();
         let dir = places.app_dir(&a);
         assert_eq!(PathBuf::from(&made.path), dir.join(&a.identifier));
         assert_eq!(made.format, "binary");
@@ -1197,7 +1224,7 @@ mod tests {
         // Another program already has the plain name.
         std::fs::create_dir_all(places.programs.join("Twitch.app")).unwrap();
         let mut a = app();
-        let made = create(&a, &runtime, Some(&icon), &places, |_| {}).unwrap();
+        let made = create(&a, None, &runtime, Some(&icon), &places, |_| {}).unwrap();
         let bundle = places.programs.join("Twitch (Nativy).app");
         assert_eq!(PathBuf::from(&made.path), bundle);
         assert_eq!(made.format, "app");
@@ -1211,7 +1238,7 @@ mod tests {
 
         // A rename moves the bundle; the other program's stays.
         a.name = "Twitch TV".into();
-        create(&a, &runtime, Some(&icon), &places, |_| {}).unwrap();
+        create(&a, None, &runtime, Some(&icon), &places, |_| {}).unwrap();
         assert!(!bundle.exists());
         let renamed = places.programs.join("Twitch TV.app");
         assert!(renamed.join("Contents/MacOS/Twitch TV").is_file());
@@ -1336,7 +1363,7 @@ mod tests {
             "macos" => format!("{name}.app"),
             _ => id.to_string(),
         };
-        let made = create(&a, &runtime, Some(&icon), &places, |l| lines.push(l)).unwrap();
+        let made = create(&a, None, &runtime, Some(&icon), &places, |l| lines.push(l)).unwrap();
         println!("made {} ({} bytes)", made.path, made.size_bytes);
         let dir = places.app_dir(&a);
         assert!(Path::new(&made.path).ends_with(file("Twitch", &a.identifier)), "{}", made.path);
@@ -1353,7 +1380,7 @@ mod tests {
 
         // A rename replaces the exe or bundle and the shortcut.
         a.name = "Twitch Live".into();
-        let renamed = create(&a, &runtime, Some(&icon), &places, |l| lines.push(l)).unwrap();
+        let renamed = create(&a, None, &runtime, Some(&icon), &places, |l| lines.push(l)).unwrap();
         assert!(Path::new(&renamed.path).ends_with(file("Twitch Live", &a.identifier)), "{}", renamed.path);
         if os != "linux" {
             assert!(!Path::new(&made.path).exists());
@@ -1410,7 +1437,7 @@ mod tests {
             // The background is what the app remembers for its next start.
             a.custom_css = format!("@import url(\"{page}/extra.css\");\n:root {{ --nativy-probe: 1; }}\nhtml {{ background: rgb(18, 52, 86); }}");
         }
-        let made = create(&a, &runtime, None, &places, |line| println!("{line}")).unwrap();
+        let made = create(&a, None, &runtime, None, &places, |line| println!("{line}")).unwrap();
         let out = json!({ "exe": made.path, "identifier": a.identifier, "url": a.url });
         std::fs::write(root.join("app.json"), out.to_string()).unwrap();
         println!("{out}");
@@ -1466,7 +1493,7 @@ mod tests {
             a.options.devtools = extras;
             // Tasks also gets the menu bar icon.
             a.options.show_system_tray = name == "Tasks";
-            let made = create(&a, &runtime, Some(&icon), &places, |line| println!("{line}")).unwrap();
+            let made = create(&a, None, &runtime, Some(&icon), &places, |line| println!("{line}")).unwrap();
             println!("made {}", made.path);
         }
     }

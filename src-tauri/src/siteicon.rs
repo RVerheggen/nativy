@@ -226,30 +226,102 @@ fn declared_size(sizes: &str, kind: &str, href: &str) -> Option<u32> {
         .max()
 }
 
-/// The address a packaged app should open, when `page` redirects to the same
-/// host with or without `www.`, or from http to https: `page` with that
-/// scheme and host. Pake lets only pages on the exact origin of the app's
-/// address use the app's functions (closing with Ctrl+W, zoom, dragging a
-/// frameless window, downloads), so an app built with "twitch.tv" that lands
-/// on "www.twitch.tv" lost all of them. `None` when there is no such redirect
-/// or the site can't be reached; other redirects, such as to a sign-in or
-/// consent page, are not followed.
-pub async fn landing_address(page: &str) -> Option<String> {
+/// What a packaged app's address does when Nativy asks for it, without
+/// cookies, as it builds the app.
+#[derive(Debug, Default, PartialEq)]
+pub struct Landing {
+    /// The address the app should open, when the address redirects to the
+    /// same host with or without `www.`, or from http to https: the address
+    /// with that scheme and host. Pake lets only pages on the exact origin of
+    /// the app's address use the app's functions (closing with Ctrl+W, zoom,
+    /// dragging a frameless window, downloads), so an app built with
+    /// "twitch.tv" that lands on "www.twitch.tv" lost all of them. Other
+    /// redirects, such as to a sign-in or consent page, are not followed.
+    pub address: Option<String>,
+    /// Where the address permanently redirects (301 or 308), when the app's
+    /// runtime would not trust that site by itself: it trusts it too (the
+    /// runtime's `moved_to`). "app.example.com" moved for good to
+    /// "portal.example.net", where all the app's pages are. Only redirects at
+    /// the start of the chain count: a temporary one, to a sign-in page or a
+    /// session's address, is the site's moment, not its new address.
+    pub moved_to: Option<String>,
+}
+
+/// How many redirects Nativy follows from an app's address.
+const MAX_REDIRECTS: usize = 5;
+
+/// `Landing::default()` when there is no such redirect or the site can't be
+/// reached.
+pub async fn landing(page: &str) -> Landing {
     util::ensure_tls_provider();
-    let page_url = Url::parse(page).ok()?;
+    let Ok(page_url) = Url::parse(page) else { return Landing::default() };
     if !matches!(page_url.scheme(), "http" | "https") {
-        return None;
+        return Landing::default();
     }
-    let client = reqwest::Client::builder()
+    let Ok(client) = reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(Duration::from_secs(6))
-        .redirect(reqwest::redirect::Policy::limited(5))
+        // Followed here, one at a time, to see which of them are permanent.
+        .redirect(reqwest::redirect::Policy::none())
         .build()
-        .ok()?;
-    let resp = client.get(page_url.clone()).send().await.ok()?;
-    let landed = resp.url().clone();
-    drop(resp);
-    adopt_redirect(&page_url, &landed).map(|u| u.to_string())
+    else {
+        return Landing::default();
+    };
+    let mut hops = Vec::new();
+    let mut current = page_url.clone();
+    let mut complete = false;
+    while hops.len() <= MAX_REDIRECTS {
+        let Ok(resp) = client.get(current.clone()).send().await else { break };
+        let status = resp.status();
+        let next = status
+            .is_redirection()
+            .then(|| resp.headers().get(reqwest::header::LOCATION))
+            .flatten()
+            .and_then(|location| location.to_str().ok())
+            .and_then(|location| current.join(location).ok());
+        drop(resp);
+        match next {
+            Some(next) => {
+                hops.push((status.as_u16(), next.clone()));
+                current = next;
+            }
+            None => {
+                complete = true;
+                break;
+            }
+        }
+    }
+    chain_landing(&page_url, &hops, complete)
+}
+
+/// `Landing` of the redirects `hops` (each a status and the address it sent
+/// to) from `page`. `complete` says the last address answered without one:
+/// a chain cut short by an error or too many hops has no landing address,
+/// though its permanent start still counts.
+fn chain_landing(page: &Url, hops: &[(u16, Url)], complete: bool) -> Landing {
+    let landed = hops.last().map_or(page, |(_, url)| url);
+    let address = if complete { adopt_redirect(page, landed).map(|u| u.to_string()) } else { None };
+    let moved_to = hops
+        .iter()
+        .take_while(|(status, _)| matches!(status, 301 | 308))
+        .last()
+        .map(|(_, url)| url)
+        .filter(|url| matches!(url.scheme(), "http" | "https") && !trusted_with(page, url))
+        .map(|url| url.to_string());
+    Landing { address, moved_to }
+}
+
+/// Whether the runtime, trusting `page`'s site, already trusts `url`: the same
+/// host without `www.` or a name under it, on the same port, by the same
+/// scheme or https for http.
+fn trusted_with(page: &Url, url: &Url) -> bool {
+    let (Some(from), Some(to)) = (page.host_str(), url.host_str()) else { return false };
+    let from = from.to_ascii_lowercase();
+    let site = from.strip_prefix("www.").unwrap_or(&from);
+    let to = to.to_ascii_lowercase();
+    let host_ok = to == site || to.ends_with(&format!(".{site}"));
+    let scheme_ok = page.scheme() == url.scheme() || (page.scheme() == "http" && url.scheme() == "https");
+    host_ok && scheme_ok && page.port() == url.port()
 }
 
 /// `page` moved to `landed`'s scheme and host, if `landed` is the same host
@@ -525,6 +597,58 @@ mod tests {
         assert_eq!(moved("https://example.com/", "https://consent.example.com/"), None);
         assert_eq!(moved("https://example.com/", "http://www.example.com/"), None);
         assert_eq!(moved("https://example.com:8443/", "https://www.example.com/"), None);
+    }
+
+    #[test]
+    fn a_permanent_move_to_another_site_is_trusted() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        let page = u("https://app.example.com/");
+        let portal = u("https://portal.example.net/?t=1");
+        let signin = u("https://account.example.net/signin?returnUrl=x");
+        // As the site answers: 308 to the portal, then 302 and 303 to sign in.
+        let chain = [(308, portal.clone()), (302, signin.clone()), (303, signin.clone())];
+        let landing = chain_landing(&page, &chain, true);
+        assert_eq!(landing.moved_to.as_deref(), Some("https://portal.example.net/?t=1"));
+        assert_eq!(landing.address, None);
+        // Cut short after the move: the move still counts.
+        assert_eq!(chain_landing(&page, &chain[..1], false).moved_to, landing.moved_to);
+        // Permanent moves in a row: the last one.
+        let twice = [(301, u("https://example.net/")), (308, portal.clone())];
+        assert_eq!(chain_landing(&page, &twice, true).moved_to, landing.moved_to);
+
+        // A temporary redirect first: a sign-in or a session, not a new address.
+        for status in [302, 303, 307] {
+            assert_eq!(chain_landing(&page, &[(status, portal.clone())], true), Landing::default());
+        }
+        // A permanent move the runtime trusts anyway: nothing to add.
+        for (from, to) in [
+            ("https://twitch.tv/", "https://www.twitch.tv/"),
+            ("https://www.example.com/", "https://example.com/"),
+            ("http://example.com/", "https://example.com/"),
+            ("https://example.com/", "https://app.example.com/"),
+        ] {
+            assert_eq!(chain_landing(&u(from), &[(301, u(to))], true).moved_to, None, "{from} -> {to}");
+        }
+        // The parent domain, a sibling, http from https or another port is another site.
+        for (from, to) in [
+            ("https://app.example.com/", "https://example.com/"),
+            ("https://a.example.com/", "https://b.example.com/"),
+            ("https://example.com/", "http://example.com/"),
+            ("https://example.com/", "https://example.com:8443/"),
+        ] {
+            assert_eq!(chain_landing(&u(from), &[(301, u(to))], true).moved_to.as_deref(), Some(to), "{from} -> {to}");
+        }
+        // No redirect, or no answer.
+        assert_eq!(chain_landing(&page, &[], true), Landing::default());
+        assert_eq!(chain_landing(&page, &[], false), Landing::default());
+    }
+
+    #[test]
+    fn a_www_or_https_redirect_needs_the_whole_chain() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        let chain = [(301, u("https://www.twitch.tv/"))];
+        assert_eq!(chain_landing(&u("https://twitch.tv/"), &chain, true).address.as_deref(), Some("https://www.twitch.tv/"));
+        assert_eq!(chain_landing(&u("https://twitch.tv/"), &chain, false).address, None);
     }
 
     #[test]

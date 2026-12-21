@@ -43,6 +43,13 @@ pub struct WindowConfig {
     pub force_internal_navigation: bool,
     #[serde(default)]
     pub internal_url_regex: String,
+    /// Nativy: where `url` permanently redirects (301 or 308) when that is
+    /// another site, as found when the app was made. Its site gets IPC as
+    /// `url`'s does: an address such as `app.example.com` that moved
+    /// to `portal.example.net` otherwise lost Ctrl+W, zoom, downloads and
+    /// notifications on all the app's pages. Empty when it did not move.
+    #[serde(default)]
+    pub moved_to: String,
     #[serde(default)]
     pub enable_find: bool,
     /// macOS only: Back and Forward buttons in the title bar, beside the
@@ -224,25 +231,17 @@ impl PakeConfig {
             .iter()
             .filter(|window| window.url_type == "web")
         {
-            let url = Url::parse(&window.url)?;
-            let host = url.host_str().ok_or("Remote IPC requires a hostname")?;
-            // URLPattern metacharacters in a host must never turn a configured
-            // literal origin into a wildcard or regular expression grant.
-            if !matches!(url.scheme(), "http" | "https")
-                || host.contains(['*', '?', '(', ')', '{', '}', '\\'])
-            {
-                return Err("Remote IPC requires a literal HTTP or HTTPS origin".into());
-            }
-            // Colons inside an IPv6 literal are URLPattern name delimiters
-            // unless escaped. Keep the actual port delimiter unescaped.
-            let port = url
-                .port()
-                .map(|port| format!(":{port}"))
-                .unwrap_or_default();
-            for origin in site_origins(url.scheme(), host, &port) {
-                origin.parse::<RemoteUrlPattern>()?;
-                if !origins.contains(&origin) {
-                    origins.push(origin);
+            add_site_origins(&mut origins, &window.url)?;
+            // A moved-to address that is not a plain web origin is left out
+            // rather than taking the app's own address down with it.
+            if !window.moved_to.is_empty() {
+                let mut moved = Vec::new();
+                if add_site_origins(&mut moved, &window.moved_to).is_ok() {
+                    for origin in moved {
+                        if !origins.contains(&origin) {
+                            origins.push(origin);
+                        }
+                    }
                 }
             }
         }
@@ -259,6 +258,36 @@ impl PakeConfig {
         capability.remote = Some(CapabilityRemote { urls: origins });
         Ok(Some(RemoteCapability(capability)))
     }
+}
+
+/// Adds the origins `address` grants IPC to (see `site_origins`), or fails
+/// when it is not a literal HTTP or HTTPS origin.
+fn add_site_origins(
+    origins: &mut Vec<String>,
+    address: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let url = Url::parse(address)?;
+    let host = url.host_str().ok_or("Remote IPC requires a hostname")?;
+    // URLPattern metacharacters in a host must never turn a configured
+    // literal origin into a wildcard or regular expression grant.
+    if !matches!(url.scheme(), "http" | "https")
+        || host.contains(['*', '?', '(', ')', '{', '}', '\\'])
+    {
+        return Err("Remote IPC requires a literal HTTP or HTTPS origin".into());
+    }
+    // Colons inside an IPv6 literal are URLPattern name delimiters
+    // unless escaped. Keep the actual port delimiter unescaped.
+    let port = url
+        .port()
+        .map(|port| format!(":{port}"))
+        .unwrap_or_default();
+    for origin in site_origins(url.scheme(), host, &port) {
+        origin.parse::<RemoteUrlPattern>()?;
+        if !origins.contains(&origin) {
+            origins.push(origin);
+        }
+    }
+    Ok(())
 }
 
 /// Nativy: the origins a configured address grants IPC to. Pake grants the
@@ -661,6 +690,49 @@ mod tests {
         let pages = resolve(&config_for("https://user.github.io/site"));
         assert!(allows(&pages, "set_zoom", "pake", Some("https://user.github.io/x")));
         assert!(!allows(&pages, "set_zoom", "pake", Some("https://other.github.io/")));
+    }
+
+    #[test]
+    fn remote_ipc_covers_the_site_the_address_moved_to() {
+        // app.example.com answers 308 with portal.example.net, where
+        // the app's pages are. The moved-to site is granted as the address
+        // is: itself and below, never its parent or siblings, so the sign-in
+        // on account.example.net stays without IPC.
+        let mut config = config_for("https://app.example.com/");
+        config.windows[0].moved_to = "https://portal.example.net/?t=1".into();
+        let acl = resolve(&config);
+        for url in [
+            "https://app.example.com/",
+            "https://portal.example.net/home",
+            "https://eu.portal.example.net/",
+        ] {
+            assert!(allows(&acl, "set_zoom", "pake", Some(url)), "denied {url}");
+        }
+        for url in [
+            "https://account.example.net/signin",
+            "https://example.net/",
+            "https://portal.example.net.evil.com/",
+            "https://example.com/",
+        ] {
+            assert!(!allows(&acl, "set_zoom", "pake", Some(url)), "allowed {url}");
+        }
+
+        // A moved-to value that is no web origin is left out; the app keeps its own.
+        for moved in ["file:///etc/passwd", "https://*.evil.com/", "not a url"] {
+            config.windows[0].moved_to = moved.into();
+            let remote = config.remote_capability().unwrap().unwrap();
+            assert_eq!(
+                remote.0.remote.unwrap().urls,
+                vec!["https://app.example.com/*", "https://*.app.example.com/*"],
+                "{moved}"
+            );
+        }
+
+        // Older app.json files have no moved_to.
+        let mut window = serde_json::to_value(&config.windows[0]).unwrap();
+        window.as_object_mut().unwrap().remove("moved_to");
+        let window: WindowConfig = serde_json::from_value(window).unwrap();
+        assert!(window.moved_to.is_empty());
     }
 
     #[test]

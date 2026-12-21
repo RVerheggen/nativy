@@ -2,6 +2,11 @@
 
 All notable changes to Nativy. Each release has one `## x.y.z (date)` section; the release page and the in-app update dialog both read it. Sections under `### Releases`, `### Development` or `### Internal` are for developers and are hidden from both.
 
+## Unreleased
+
+### Fixed
+- An app whose address moves for good to another site got the monogram instead of the site's icon: Nativy looked for the icon on the old address, which has none. It now looks on the site the address leads to, when making the app and in the editor's preview.
+
 ## 0.3.8 (2026-12-21)
 
 ### Fixed

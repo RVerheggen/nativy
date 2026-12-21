@@ -217,7 +217,9 @@ pub async fn build_app(handle: AppHandle, id: String, monogram: Option<String>) 
 pub async fn fetch_site_icon(state: State<'_, AppState>, url: String) -> AppResult<siteicon::SiteIcon> {
     let url = validate::normalize_web_url(&url).map_err(AppError::invalid)?;
     let dir = state.paths.fetched_icons_dir.clone();
-    siteicon::fetch(&url, &dir).await
+    // An address that moved for good shows that site, and its icon (as a build).
+    let moved_to = siteicon::landing(&url).await.moved_to;
+    siteicon::fetch(moved_to.as_deref().unwrap_or(&url), &dir).await
 }
 
 #[tauri::command]

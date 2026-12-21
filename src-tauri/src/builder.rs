@@ -367,9 +367,15 @@ async fn begin(handle: &AppHandle, app_id: &str) -> AppResult<()> {
         && app.icon_origin != Some(IconOrigin::Monogram)
         && app.source == SourceKind::Web
         && state.lib().settings.site_icons;
+    let landing = match app.source {
+        SourceKind::Web => siteicon::landing(&app.url).await,
+        SourceKind::Local => siteicon::Landing::default(),
+    };
     let mut note = None;
     if wants_site_icon {
-        let fetched = siteicon::fetch(&app.url, &state.paths.fetched_icons_dir).await;
+        // An address that moved for good shows that site, and its icon.
+        let page = landing.moved_to.as_deref().unwrap_or(&app.url);
+        let fetched = siteicon::fetch(page, &state.paths.fetched_icons_dir).await;
         note = Some(match fetched {
             Ok(found) => {
                 let stored = store::import_icon(&state.paths, app_id, &found.path)?;
@@ -384,10 +390,6 @@ async fn begin(handle: &AppHandle, app_id: &str) -> AppResult<()> {
             Err(e) => format!("[nativy] Icon: none found ({}), using the monogram.", e.message),
         });
     }
-    let landing = match app.source {
-        SourceKind::Web => siteicon::landing(&app.url).await,
-        SourceKind::Local => siteicon::Landing::default(),
-    };
     // It runs now, so it no longer waits; unless it was taken out meanwhile.
     if !dequeue(handle, app_id) {
         return Err(AppError::new("DEQUEUED", "Taken out of the queue."));
